@@ -45,6 +45,16 @@ extension CBOR {
         return value
     }
 
+    /// This item without any tags around it. cbor-java (Kotlin) keeps a tag beside the item's type, so a tagged
+    /// byte string is still a byte string there; this gives the same view.
+    var untagged: CBOR {
+        var item = self
+        while case .tagged(_, let inner) = item {
+            item = inner
+        }
+        return item
+    }
+
     /// The content bytes of `#6.24(bstr)` (encoded CBOR data item), or nil for anything else.
     var encodedCborBytes: [UInt8]? {
         guard case .tagged(let tag, .byteString(let bytes)) = self, tag == .encodedCBORDataItem else {
