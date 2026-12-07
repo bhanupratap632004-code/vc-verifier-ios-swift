@@ -12,13 +12,18 @@ let package = Package(
             name: "VCVerifier",
             targets: ["VCVerifier"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/valpackett/SwiftCBOR.git", .upToNextMinor(from: "0.7.0")),
+    ],
     targets: [
         .target(
-            name: "VCVerifier"
+            name: "VCVerifier",
+            dependencies: ["SwiftCBOR"]
         ),
         .testTarget(
             name: "VCVerifierTests",
-            dependencies: ["VCVerifier"]
+            dependencies: ["VCVerifier", "SwiftCBOR"],
+            resources: [.copy("Fixtures")]
         )
     ]
 )
