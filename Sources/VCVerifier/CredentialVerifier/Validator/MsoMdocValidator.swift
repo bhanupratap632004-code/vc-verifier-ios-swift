@@ -3,8 +3,8 @@ import SwiftCBOR
 
 /// Validation of `mso_mdoc` credentials, run before the signature. Mirrors the Kotlin `MsoMdocValidator`.
 ///
-/// Order, as in Kotlin: parse, MSO structure, validityInfo, then the soft expiry result last, so an expired
-/// credential still gets every other check. docType-specific (mDL) checks are added before the expiry result.
+/// Order, as in Kotlin: parse, MSO structure, validityInfo, docType-specific (mDL) checks, then the soft expiry
+/// result last, so an expired credential still gets every other check.
 struct MsoMdocValidator {
     let options: MsoMdocVerificationOptions
 
@@ -18,11 +18,21 @@ struct MsoMdocValidator {
         do {
             // The credential shape (A/B/C) only decides where IssuerSigned is found;
             // every MSO check below applies to all shapes.
-            let mso = try MsoMdocVerifiableCredential(options: options).parse(credential: credential)
-                .credentialData.mso
+            let credentialData = try MsoMdocVerifiableCredential(options: options).parse(credential: credential)
+                .credentialData
+            let mso = credentialData.mso
 
             try validateMsoStructure(mso)
             let isExpired = try validateValidityInfo(mso)
+            // docType-specific checks (for example mDL) run before the soft-expiry result, so an expired
+            // credential still gets them.
+            if let docTypeValidator = MdocDocTypes.validatorFor(mso) {
+                try docTypeValidator.validate(
+                    items: try decodeIssuerSignedItems(credentialData.issuerSigned.namespaces),
+                    mso: mso,
+                    options: options
+                )
+            }
             if isExpired {
                 throw ValidationException(
                     errorMessage: CredentialValidatorConstants.errorMessageVcExpired,

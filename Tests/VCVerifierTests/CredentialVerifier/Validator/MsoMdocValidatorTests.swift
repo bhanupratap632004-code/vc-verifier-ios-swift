@@ -399,6 +399,29 @@ final class MsoMdocValidatorTests: XCTestCase {
         }
     }
 
+    // MARK: docType checks
+
+    func testRunsTheMdlFieldChecksOnlyForTheMdlDocType() throws {
+        // The same MSO with no disclosed elements: an mDL needs its mandatory elements, other docTypes do not.
+        XCTAssertTrue(try validator(at: inWindow).validate(credential: build(buildMso())))
+        assertValidationException(code: CredentialValidatorConstants.errorCodeInvalidMdlElement) {
+            _ = try validator(at: inWindow).validate(credential: build(buildMso(docType: MdlConstants.mdlDocType)))
+        }
+    }
+
+    func testRunsTheMdlFieldChecksBeforeReportingExpiry() {
+        assertValidationException(code: CredentialValidatorConstants.errorCodeInvalidMdlElement) {
+            _ = try validator(at: afterWindow).validate(credential: build(buildMso(docType: MdlConstants.mdlDocType)))
+        }
+    }
+
+    func testRelaxedProfileStillValidatesTheValidFixture() throws {
+        let now = try date(staticSampleNow)
+        let options = MsoMdocVerificationOptions(strictMdlProfile: false, currentTime: { now })
+
+        XCTAssertTrue(try MsoMdocValidator(options: options).validate(credential: try Support.fixture("mdl-valid")))
+    }
+
     // MARK: Helpers
 
     private var zeros: [UInt8] { [UInt8](repeating: 0, count: 32) }
@@ -414,7 +437,8 @@ final class MsoMdocValidatorTests: XCTestCase {
         validUntil: CBOR? = nil,
         signed: CBOR? = nil,
         expectedUpdate: CBOR? = nil,
-        omit: Set<String> = []
+        omit: Set<String> = [],
+        docType: String? = nil
     ) -> [CBOR: CBOR] {
         var validityInfo: [CBOR: CBOR] = [
             "validFrom": validFrom ?? taggedDate(defaultValidFrom),
@@ -432,7 +456,7 @@ final class MsoMdocValidatorTests: XCTestCase {
             "digestAlgorithm": "SHA-256",
             "valueDigests": [:],
             "deviceKeyInfo": [:],
-            "docType": .utf8String(genericDocType),
+            "docType": .utf8String(docType ?? genericDocType),
             "validityInfo": .map(validityInfo),
         ]
     }
