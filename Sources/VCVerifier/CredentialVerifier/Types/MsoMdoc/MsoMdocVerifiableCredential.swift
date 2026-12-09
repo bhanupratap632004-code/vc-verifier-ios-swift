@@ -21,6 +21,14 @@ enum MsoMdocConstants {
     static let signed = "signed"
     static let expectedUpdate = "expectedUpdate"
 
+    /// COSE header label of `alg` (RFC 9052).
+    static let coseAlgHeaderLabel: UInt64 = 1
+    /// COSE header label of `x5chain` (RFC 9360).
+    static let x5chainHeaderLabel: UInt64 = 33
+    /// COSE algorithm identifier for ES256 (RFC 9053). ES256 only: ES384 / ES512 / EdDSA are not supported yet,
+    /// as in Kotlin.
+    static let coseAlgEs256: Int64 = -7
+
     /// ISO 18013-5: digestID values must be less than 2^31.
     static let digestIdMaxExclusive: UInt64 = 1 << 31
     static let minDigestSaltBytes = 16
@@ -75,8 +83,12 @@ struct MsoMdocVerifiableCredential: VerifiableCredential {
     /// - Shape C (legacy): `{documents: [{docType, issuerSigned: {issuerAuth, nameSpaces}}]}`, first document only
     ///
     /// The MSO must be `#6.24(bstr .cbor MobileSecurityObject)` in every shape.
+    ///
+    /// `captureRawNameSpaces` (verification) also captures the as-received IssuerSignedItemBytes used for the
+    /// digest checks. Validation does not need them, so it skips the extra byte scan.
     func parse(
-        credential: String
+        credential: String,
+        captureRawNameSpaces: Bool = true
     ) throws -> (decodedCredential: [CBOR: CBOR], credentialData: MsoMdocCredentialData, isLatest: Bool) {
         let decodedData: Data
         do {
@@ -99,12 +111,29 @@ struct MsoMdocVerifiableCredential: VerifiableCredential {
         try validateMsoPayload(issuerAuth)
         let mso = try extractMso(issuerAuth)
 
+        let encodedNameSpaceItems = try captureRawNameSpaces ? captureEncodedNameSpaceItems(decodedData) : [:]
+
         let credentialData = MsoMdocCredentialData(
             docType: mso.getOrNull(MsoMdocConstants.docType),
-            issuerSigned: MsoMdocCredentialData.IssuerSigned(issuerAuth: issuerAuth, namespaces: namespaces),
+            issuerSigned: MsoMdocCredentialData.IssuerSigned(
+                issuerAuth: issuerAuth,
+                namespaces: namespaces,
+                encodedNameSpaceItems: encodedNameSpaceItems
+            ),
             mso: mso
         )
         return (decodedCredential, credentialData, isLatest)
+    }
+
+    private func captureEncodedNameSpaceItems(_ decodedData: Data) throws -> [String: [[UInt8]]] {
+        do {
+            return try MsoMdocNameSpacesRawBytes.extract([UInt8](decodedData))
+        } catch {
+            throw ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageInvalidNameSpacesEncoding,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidIssuerSignedItem
+            )
+        }
     }
 
     private func getIssuerAuth(_ issuerSigned: [CBOR: CBOR]) throws -> [CBOR] {
@@ -196,6 +225,10 @@ func errorMessage(of error: Error) -> String {
     case let exception as ValidationException:
         return exception.errorMessage
     case let exception as UnknownException:
+        return exception.message ?? ""
+    case let exception as LikelyTamperedException:
+        return exception.errorMessage
+    case let exception as SignatureVerificationException:
         return exception.message ?? ""
     default:
         return String(describing: error)

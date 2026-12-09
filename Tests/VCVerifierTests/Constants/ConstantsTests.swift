@@ -23,6 +23,28 @@ final class ConstantsTests: XCTestCase {
         XCTAssertEqual(CredentialValidatorConstants.errorCodeInvalidMdlElement, "ERR_INVALID_MDL_ELEMENT")
     }
 
+    func testVerificationCodesMatchKotlin() {
+        XCTAssertEqual(CredentialValidatorConstants.errorCodeLikelyTampered, "ERR_LIKELY_TAMPERED")
+        XCTAssertEqual(CredentialValidatorConstants.errorCodeMissingAlg, "ERR_MISSING_ALG")
+        XCTAssertEqual(CredentialValidatorConstants.errorCodeInvalidAlg, "ERR_INVALID_ALG")
+        XCTAssertEqual(CredentialValidatorConstants.errorCodeInvalidX5cCertValidity, "ERR_INVALID_X5C_CERT_VALIDITY")
+        XCTAssertEqual(CredentialValidatorConstants.errorCodeInvalidDocType, "ERR_INVALID_DOC_TYPE")
+        XCTAssertEqual(CredentialValidatorConstants.errorCodeInvalidDigestSalt, "ERR_INVALID_DIGEST_SALT")
+        XCTAssertEqual(CredentialVerifierConstants.errorCodeVerificationFailed, "ERR_SIGNATURE_VERIFICATION_FAILED")
+        XCTAssertEqual(CredentialVerifierConstants.exceptionDuringVerification, "Exception during Verification: ")
+    }
+
+    func testLikelyTamperedExceptionDefaultsMatchKotlin() {
+        let exception = LikelyTamperedException()
+        XCTAssertEqual(exception.errorCode, "ERR_LIKELY_TAMPERED")
+        XCTAssertEqual(
+            exception.errorMessage,
+            "Credential data does not match the issuer-signed digests and is likely tampered"
+        )
+        XCTAssertEqual(errorMessage(of: exception), exception.errorMessage)
+        XCTAssertEqual(errorMessage(of: SignatureVerificationException(message: "bad")), "bad")
+    }
+
     func testValidatorMessagesMatchKotlin() {
         XCTAssertEqual(
             CredentialValidatorConstants.errorCurrentDateBeforeValidFrom,

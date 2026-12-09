@@ -108,5 +108,8 @@ struct MsoMdocCredentialData {
         /// COSE_Sign1: `[protected, unprotected, payload, signature]`.
         let issuerAuth: [CBOR]
         let namespaces: [CBOR: CBOR]
+        /// Exact on-the-wire bytes of each nameSpaces array element (full tag-24 IssuerSignedItemBytes), keyed by
+        /// namespace and in the same order as the decoded `namespaces` arrays. Empty when not captured.
+        let encodedNameSpaceItems: [String: [[UInt8]]]
     }
 }
