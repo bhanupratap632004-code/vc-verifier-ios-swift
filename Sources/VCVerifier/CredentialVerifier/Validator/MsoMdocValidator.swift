@@ -18,7 +18,8 @@ struct MsoMdocValidator {
         do {
             // The credential shape (A/B/C) only decides where IssuerSigned is found;
             // every MSO check below applies to all shapes.
-            let credentialData = try MsoMdocVerifiableCredential(options: options).parse(credential: credential)
+            let credentialData = try MsoMdocVerifiableCredential(options: options)
+                .parse(credential: credential, captureRawNameSpaces: false)
                 .credentialData
             let mso = credentialData.mso
 

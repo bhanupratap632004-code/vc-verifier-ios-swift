@@ -1,11 +1,12 @@
 /// Validation error codes, messages and field names. Mirrors the Kotlin `CredentialValidatorConstants`.
 ///
 /// Values must stay identical to Kotlin so both libraries report the same codes and messages.
-/// Only the entries used by `mso_mdoc` validation are included for now.
+/// Only the entries used by `mso_mdoc` validation and verification are included for now.
 enum CredentialValidatorConstants {
     private static let validationError = "Validation Error: "
 
     static let errorCodeInvalid = "ERR_INVALID_"
+    static let errorCodeMissing = "ERR_MISSING_"
     static let errorCodeGeneric = "ERR_GENERIC"
     static let exceptionDuringValidation = "Exception during Validation: "
 
@@ -61,6 +62,43 @@ enum CredentialValidatorConstants {
     static let errorCodeInvalidValueDigests = "\(errorCodeInvalid)VALUE_DIGESTS"
     static let errorMessageInvalidValueDigests =
         "valueDigests verification failed - mismatch or missing digest for a received record"
+    static let errorMessageInvalidDigestId = "Duplicate digestID found in a namespace"
+    static let errorMessageDigestIdOutOfRange = "digestID must be an unsigned integer less than 2^31"
+    static let errorCodeInvalidDigestSalt = "\(errorCodeInvalid)DIGEST_SALT"
+    static let errorMessageInvalidDigestSalt =
+        "IssuerSignedItem random (salt) must be a byte string of at least 16 bytes"
+    static let errorMessageDuplicateElementIdentifier = "Duplicate elementIdentifier found in a namespace"
+    static let errorMessageInvalidNameSpacesEncoding = "Failed to capture as-received IssuerSignedItemBytes"
+    static let errorCodeLikelyTampered = "ERR_LIKELY_TAMPERED"
+    static let errorMessageLikelyTampered =
+        "Credential data does not match the issuer-signed digests and is likely tampered"
+
+    // MARK: COSE and DS certificate
+
+    static let errorCodeMissingAlg = "\(errorCodeMissing)ALG"
+    static let errorMessageMissingAlg = "alg is missing from the COSE protected header"
+    static let errorCodeInvalidProtectedHeader = "\(errorCodeInvalid)PROTECTED_HEADER"
+    static let errorMessageMalformedProtectedHeader = "COSE protected header is malformed"
+    static let errorCodeInvalidAlg = "\(errorCodeInvalid)ALG"
+    static let errorMessageInvalidMsoAlg = "alg must be ES256 (-7)"
+    static let errorMessageInvalidDsCertKeyForAlg = "DS certificate key must be an EC P-256 key for ES256"
+    static let errorCodeInvalidX5cCertValidity = "\(errorCodeInvalid)X5C_CERT_VALIDITY"
+    static let errorMessageInvalidDsCertValidity = "DS certificate is outside its validity period"
+    static let errorCodeInvalidSignedOutsideDsCert = "\(errorCodeInvalid)SIGNED_OUTSIDE_DS_CERT"
+    static let errorMessageInvalidSignedOutsideDsCert = "MSO signed date is outside the DS certificate validity period"
+    static let errorMessageMissingSignedMso = "validityInfo->signed is missing in the MSO of the credential"
+    static let errorCodeInvalidDsCertEku = "\(errorCodeInvalid)DS_CERT_EKU"
+    static let errorMessageInvalidDsCertEku = "DS certificate is missing the required mDL extended key usage"
+    static let errorCodeInvalidDsCertKeyUsage = "\(errorCodeInvalid)DS_CERT_KEY_USAGE"
+    static let errorMessageInvalidDsCertKeyUsage = "DS certificate key usage must include digitalSignature"
+    static let errorCodeInvalidDsCertSubject = "\(errorCodeInvalid)DS_CERT_SUBJECT"
+    static let errorMessageInvalidDsCertSubject = "DS certificate subject could not be parsed"
+
+    // MARK: docType
+
+    static let errorCodeInvalidDocType = "\(errorCodeInvalid)DOC_TYPE"
+    static let errorMessageMissingDocType = "docType is missing from the credential"
+    static let errorMessageDocTypeMismatch = "docType does not match the docType in the MSO"
 
     // MARK: mDL elements
 
@@ -75,4 +113,9 @@ enum CredentialValidatorConstants {
     static let errorMessageInvalidIssueDate = "issue_date must not be after validFrom"
     static let errorMessageInvalidIssueDateFormat =
         "issue_date must be a valid full-date (YYYY-MM-DD) or tdate (YYYY-MM-DDThh:mm:ssZ)"
+    static let errorCodeInvalidIssuingCountry = "\(errorCodeInvalid)ISSUING_COUNTRY"
+    static let errorMessageInvalidIssuingCountry = "issuing_country does not match the DS certificate countryName"
+    static let errorCodeInvalidIssuingJurisdiction = "\(errorCodeInvalid)ISSUING_JURISDICTION"
+    static let errorMessageInvalidIssuingJurisdiction =
+        "issuing_jurisdiction does not match the DS certificate stateOrProvinceName"
 }
