@@ -10,9 +10,8 @@ import X509
 /// c) The calculated digests are the same as the digests in the MSO.
 /// d) The docType in the MSO matches the docType of the "Documents" structure.
 ///
-/// This commit covers a) and b): COSE alg, DS certificate and COSE signature. c), d) and the docType-specific
-/// (mDL) checks are added in the next commits. As in Kotlin, the DS certificate chain is not yet checked against
-/// a trusted IACA root.
+/// The docType-specific (mDL) checks are added in the next commit. As in Kotlin, the DS certificate chain is not
+/// yet checked against a trusted IACA root.
 struct MsoMdocVerifier {
     let options: MsoMdocVerificationOptions
 
@@ -27,9 +26,10 @@ struct MsoMdocVerifier {
         do {
             // The credential shape only decides where IssuerSigned is found; every check runs the same way for
             // shapes A, B and C.
-            let credentialData = try MsoMdocVerifiableCredential(options: options).parse(credential: credential)
-                .credentialData
-            let issuerAuth = credentialData.issuerSigned.issuerAuth
+            let (decodedCredential, credentialData, isLatest) = try MsoMdocVerifiableCredential(options: options)
+                .parse(credential: credential)
+            let issuerSigned = credentialData.issuerSigned
+            let issuerAuth = issuerSigned.issuerAuth
             let mso = credentialData.mso
 
             try verifyProtectedHeaderAlg(issuerAuth)
@@ -37,6 +37,12 @@ struct MsoMdocVerifier {
             let dsPublicKey = try dsCertificateP256Key(dsCertificate)
             try verifySignedWithinDsCertificateValidity(mso, dsCertificate)
             try CoseSignatureVerifier().verify(coseSign1: issuerAuth, publicKey: dsPublicKey)
+            _ = try verifyValueDigests(
+                issuerSigned.namespaces,
+                encodedNameSpaceItems: issuerSigned.encodedNameSpaceItems,
+                mso: mso
+            )
+            try verifyDocType(decodedCredential, mso: mso, isLatest: isLatest)
             return true
         } catch {
             if error is SignatureVerificationException || error is LikelyTamperedException
@@ -168,6 +174,150 @@ struct MsoMdocVerifier {
             throw ValidationException(
                 errorMessage: CredentialValidatorConstants.errorMessageInvalidSignedOutsideDsCert,
                 errorCode: CredentialValidatorConstants.errorCodeInvalidSignedOutsideDsCert
+            )
+        }
+    }
+
+    // MARK: valueDigests
+
+    /// Digest check per received IssuerSignedItem (ISO 18013-5 §9.3.1 c). Returns the decoded items.
+    ///
+    /// Data that does not match what the issuer signed (namespace or digestID absent from the MSO, digest
+    /// mismatch, parsers disagreeing on the item bytes) is a `LikelyTamperedException`; structural problems stay a
+    /// `ValidationException`. Which namespace or digestID failed is not returned to the caller, as in Kotlin.
+    private func verifyValueDigests(
+        _ issuerSignedNamespaces: [CBOR: CBOR],
+        encodedNameSpaceItems: [String: [[UInt8]]],
+        mso: [CBOR: CBOR]
+    ) throws -> [DecodedIssuerSignedItem] {
+        let digestAlgorithm = try requireSupportedDigestAlgorithm(mso)
+        let invalidStructure = ValidationException(
+            errorMessage: CredentialValidatorConstants.errorMessageInvalidValueDigestsStructure,
+            errorCode: CredentialValidatorConstants.errorCodeInvalidMso
+        )
+        guard let digestsByNamespace = mso.getOrNull(MsoMdocConstants.valueDigests)?.untagged.mapValue else {
+            throw invalidStructure
+        }
+        // Also rejects non-text namespace keys.
+        let decodedItems = try decodeIssuerSignedItems(issuerSignedNamespaces)
+        let itemsByNamespace = Dictionary(grouping: decodedItems, by: \.namespace)
+
+        // Every received namespace, including an empty one, must have digests in the MSO. Sorted, like
+        // decodeIssuerSignedItems, so the reported error does not depend on dictionary order.
+        for namespace in issuerSignedNamespaces.keys.compactMap(\.stringValue).sorted() {
+            let namespaceItems = itemsByNamespace[namespace] ?? []
+            guard let encodedItems = encodedNameSpaceItems[namespace], encodedItems.count == namespaceItems.count
+            else {
+                throw ValidationException(
+                    errorMessage: CredentialValidatorConstants.errorMessageInvalidValueDigests,
+                    errorCode: CredentialValidatorConstants.errorCodeInvalidValueDigests
+                )
+            }
+            guard let namespaceDigests = digestsByNamespace[.utf8String(namespace)] else {
+                throw LikelyTamperedException()
+            }
+            guard let valueDigests = namespaceDigests.untagged.mapValue else {
+                throw invalidStructure
+            }
+
+            var calculatedDigests: [(digestId: UInt64, digest: [UInt8])] = []
+            var digestIds: Set<UInt64> = []
+            var elementIdentifiers: Set<String> = []
+            for item in namespaceItems {
+                // Hash IssuerSignedItemBytes exactly as received (full tag-24 wrapper bytes).
+                let issuerSignedItemBytes = encodedItems[item.index]
+                try requireSameItemAsParsed(issuerSignedItemBytes, parsedContent: item.encoded)
+                let digest = Self.digest(issuerSignedItemBytes, algorithm: digestAlgorithm)
+
+                // digestId is a UInt64, so only the upper bound is checked.
+                guard item.digestId < MsoMdocConstants.digestIdMaxExclusive else {
+                    throw ValidationException(
+                        errorMessage: CredentialValidatorConstants.errorMessageDigestIdOutOfRange,
+                        errorCode: CredentialValidatorConstants.errorCodeInvalidDigestId
+                    )
+                }
+                guard let salt = item.random?.untagged.byteStringValue,
+                    salt.count >= MsoMdocConstants.minDigestSaltBytes
+                else {
+                    throw ValidationException(
+                        errorMessage: CredentialValidatorConstants.errorMessageInvalidDigestSalt,
+                        errorCode: CredentialValidatorConstants.errorCodeInvalidDigestSalt
+                    )
+                }
+                // Element lookups (for example issuing_country) must not depend on which duplicate wins.
+                guard elementIdentifiers.insert(item.elementIdentifier).inserted else {
+                    throw ValidationException(
+                        errorMessage: CredentialValidatorConstants.errorMessageDuplicateElementIdentifier,
+                        errorCode: CredentialValidatorConstants.errorCodeInvalidIssuerSignedItem
+                    )
+                }
+                guard digestIds.insert(item.digestId).inserted else {
+                    throw ValidationException(
+                        errorMessage: CredentialValidatorConstants.errorMessageInvalidDigestId,
+                        errorCode: CredentialValidatorConstants.errorCodeInvalidDigestId
+                    )
+                }
+                calculatedDigests.append((item.digestId, digest))
+            }
+
+            for (digestId, calculatedDigest) in calculatedDigests {
+                guard let msoDigest = valueDigests[.unsignedInt(digestId)]?.untagged.byteStringValue,
+                    msoDigest == calculatedDigest
+                else {
+                    throw LikelyTamperedException()
+                }
+            }
+        }
+
+        return decodedItems
+    }
+
+    /// The digest is computed over the bytes from `MsoMdocNameSpacesRawBytes`, while values come from SwiftCBOR,
+    /// matched by position. Guard that both parsers saw the same item: the raw slice must decode to a tag-24 bstr
+    /// whose content equals the parsed item's content.
+    private func requireSameItemAsParsed(_ rawItemBytes: [UInt8], parsedContent: [UInt8]) throws {
+        guard let decodedRaw = try? CBOR.decode(rawItemBytes), decodedRaw.encodedCborBytes == parsedContent else {
+            throw LikelyTamperedException()
+        }
+    }
+
+    static func digest(_ bytes: [UInt8], algorithm: String) -> [UInt8] {
+        switch algorithm {
+        case "SHA-384":
+            return Array(SHA384.hash(data: bytes))
+        case "SHA-512":
+            return Array(SHA512.hash(data: bytes))
+        default:  // "SHA-256"; requireSupportedDigestAlgorithm allows nothing else.
+            return Array(SHA256.hash(data: bytes))
+        }
+    }
+
+    // MARK: docType
+
+    /// The MSO docType must match the docType of the document (ISO 18013-5 §9.3.1 d). Shape A has no outer
+    /// docType, so only the legacy shapes are checked, as in Kotlin.
+    private func verifyDocType(_ decodedCredential: [CBOR: CBOR], mso: [CBOR: CBOR], isLatest: Bool) throws {
+        guard !isLatest else {
+            return
+        }
+        // Read from the same place IssuerSigned was taken (see MsoMdocVerifiableCredential.parse): documents[0]
+        // when "documents" is present, otherwise the top level.
+        let documentDocType: CBOR?
+        if let documents = decodedCredential.getOrNull(MsoMdocConstants.documents) {
+            documentDocType = documents.arrayValue?.first?.mapValue?.getOrNull(MsoMdocConstants.docType)
+        } else {
+            documentDocType = decodedCredential.getOrNull(MsoMdocConstants.docType)
+        }
+        guard let documentDocType else {
+            throw ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageMissingDocType,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidDocType
+            )
+        }
+        guard mso.getOrNull(MsoMdocConstants.docType) == documentDocType else {
+            throw ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageDocTypeMismatch,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidDocType
             )
         }
     }

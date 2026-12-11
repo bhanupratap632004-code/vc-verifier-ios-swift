@@ -3,6 +3,7 @@ import Foundation
 import Security
 import SwiftCBOR
 import X509
+import XCTest
 
 @testable import VCVerifier
 
@@ -76,20 +77,59 @@ enum MsoMdocTestSigner {
     /// `{1: -7}`, the ES256 protected header.
     static let es256ProtectedHeader: [UInt8] = CBOR.map([.unsignedInt(1): .negativeInt(6)]).encode()
 
-    /// A minimal MSO with a tag-0 `signed` date (only `signed` is read by these verifier checks).
-    static func mso(signed: Date?, docType: String = MsoMdocTestSupport.mdlDocType) -> CBOR {
+    /// A minimal MSO with a tag-0 `signed` date. Validation is not run by the verifier, so other fields are only
+    /// as complete as the verifier checks need.
+    static func mso(
+        signed: Date?,
+        docType: String = MsoMdocTestSupport.mdlDocType,
+        valueDigests: CBOR = [:],
+        digestAlgorithm: String = "SHA-256"
+    ) -> CBOR {
         var validityInfo: [CBOR: CBOR] = [:]
         if let signed {
             validityInfo["signed"] = tdate(signed)
         }
         return [
             "version": "1.0",
-            "digestAlgorithm": "SHA-256",
+            "digestAlgorithm": .utf8String(digestAlgorithm),
             "docType": .utf8String(docType),
-            "valueDigests": [:],
+            "valueDigests": valueDigests,
             "deviceKeyInfo": [:],
             "validityInfo": .map(validityInfo),
         ]
+    }
+
+    /// A 16-byte salt, the minimum ISO 18013-5 allows. Computed, because `CBOR` is not `Sendable`.
+    static var defaultSalt: CBOR {
+        .byteString([UInt8](repeating: 0x5A, count: 16))
+    }
+
+    /// IssuerSignedItemBytes: `#6.24(bstr .cbor {digestID, random, elementIdentifier, elementValue})`.
+    static func item(digestId: CBOR, identifier: String, value: CBOR, random: CBOR? = defaultSalt) -> CBOR {
+        var map: [CBOR: CBOR] = [
+            "digestID": digestId,
+            "elementIdentifier": .utf8String(identifier),
+            "elementValue": value,
+        ]
+        if let random {
+            map["random"] = random
+        }
+        return .tagged(.encodedCBORDataItem, .byteString(CBOR.map(map).encode()))
+    }
+
+    /// `{namespace: {digestID: digest}}` over the encoded items, keyed by each item's own digestID.
+    static func valueDigests(_ namespaces: [String: [CBOR]], algorithm: String = "SHA-256") throws -> CBOR {
+        var result: [CBOR: CBOR] = [:]
+        for (namespace, items) in namespaces {
+            var digests: [CBOR: CBOR] = [:]
+            for item in items {
+                let content = try XCTUnwrap(item.encodedCborBytes)
+                let digestId = try XCTUnwrap(try CBOR.decode(content)?.getOrNull("digestID"))
+                digests[digestId] = .byteString(MsoMdocVerifier.digest(item.encode(), algorithm: algorithm))
+            }
+            result[.utf8String(namespace)] = .map(digests)
+        }
+        return .map(result)
     }
 
     /// `#6.0(tdate)` for `date`, whole seconds, in UTC.
