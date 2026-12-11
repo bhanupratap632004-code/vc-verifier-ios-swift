@@ -4,7 +4,7 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the signature and DS certificate cases of the Kotlin `MsoMdocVerifierTest`.
+/// Mirrors the signature, DS certificate, digest and docType cases of the Kotlin `MsoMdocVerifierTest`.
 final class MsoMdocVerifierTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
     private typealias Signer = MsoMdocTestSigner
@@ -267,6 +267,229 @@ final class MsoMdocVerifierTests: XCTestCase {
         ) { _ = try verifier(at: now).verify(credential: Signer.credential(issuerAuth: unparsable)) }
     }
 
+    // MARK: valueDigests
+
+    func testVerifiesMatchingDigestsAcrossNamespaces() throws {
+        let namespaces = [
+            Support.mdlNamespace: [
+                Signer.item(digestId: 0, identifier: "family_name", value: "Doe"),
+                Signer.item(digestId: 1, identifier: "given_name", value: "Jane"),
+            ],
+            "org.example.1": [Signer.item(digestId: 0, identifier: "member", value: true)],
+        ]
+
+        XCTAssertTrue(try verifier(at: now).verify(credential: try signedCredential(namespaces)))
+    }
+
+    func testVerifiesEverySupportedDigestAlgorithm() throws {
+        let namespaces = [Support.mdlNamespace: [Signer.item(digestId: 7, identifier: "family_name", value: "Doe")]]
+        for algorithm in ["SHA-256", "SHA-384", "SHA-512"] {
+            XCTAssertTrue(
+                try verifier(at: now).verify(credential: try signedCredential(namespaces, digestAlgorithm: algorithm)),
+                algorithm
+            )
+        }
+    }
+
+    func testRejectsATamperedElementValueInAFixture() throws {
+        let credential = try modifiedFixture("mdl-valid") { credential in
+            var namespaces = try XCTUnwrap(credential["nameSpaces"]?.mapValue)
+            var items = try XCTUnwrap(namespaces[.utf8String(Support.mdlNamespace)]?.arrayValue)
+            var content = try XCTUnwrap(try CBOR.decode(try XCTUnwrap(items[0].encodedCborBytes))?.mapValue)
+            content["elementValue"] = "Smith"
+            items[0] = .tagged(.encodedCBORDataItem, .byteString(CBOR.map(content).encode()))
+            namespaces[.utf8String(Support.mdlNamespace)] = .array(items)
+            credential["nameSpaces"] = .map(namespaces)
+        }
+
+        assertThrows(LikelyTamperedException()) { _ = try verifier(at: fixtureNow).verify(credential: credential) }
+    }
+
+    func testRejectsAnItemWithoutADigestInTheMso() throws {
+        let signedItem = Signer.item(digestId: 0, identifier: "family_name", value: "Doe")
+        let addedItem = Signer.item(digestId: 1, identifier: "given_name", value: "Jane")
+        let digests = try Signer.valueDigests([Support.mdlNamespace: [signedItem]])
+
+        assertThrows(LikelyTamperedException()) {
+            _ = try verifier(at: now).verify(
+                credential: try signedCredential(
+                    [Support.mdlNamespace: [signedItem, addedItem]], valueDigests: digests)
+            )
+        }
+    }
+
+    func testRejectsANamespaceWithoutDigestsInTheMso() throws {
+        let mdlItems = [Signer.item(digestId: 0, identifier: "family_name", value: "Doe")]
+        let digests = try Signer.valueDigests([Support.mdlNamespace: mdlItems])
+        let extraNamespaces: [[CBOR]] = [[Signer.item(digestId: 0, identifier: "member", value: true)], []]
+
+        for extraItems in extraNamespaces {
+            let namespaces = [Support.mdlNamespace: mdlItems, "org.example.1": extraItems]
+            assertThrows(LikelyTamperedException()) {
+                _ = try verifier(at: now).verify(credential: try signedCredential(namespaces, valueDigests: digests))
+            }
+        }
+    }
+
+    func testRejectsAnUnsupportedDigestAlgorithm() throws {
+        let namespaces = [Support.mdlNamespace: [Signer.item(digestId: 0, identifier: "family_name", value: "Doe")]]
+        let digests = try Signer.valueDigests(namespaces)
+
+        assertThrows(
+            ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageInvalidDigestAlgorithm,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidDigestAlgorithm
+            )
+        ) {
+            _ = try verifier(at: now).verify(
+                credential: try signedCredential(namespaces, valueDigests: digests, digestAlgorithm: "MD5")
+            )
+        }
+    }
+
+    func testRejectsMalformedValueDigests() throws {
+        let namespaces = [Support.mdlNamespace: [Signer.item(digestId: 0, identifier: "family_name", value: "Doe")]]
+        let malformed: [CBOR] = ["digests", [.utf8String(Support.mdlNamespace): "digests"]]
+
+        for valueDigests in malformed {
+            assertThrows(
+                ValidationException(
+                    errorMessage: CredentialValidatorConstants.errorMessageInvalidValueDigestsStructure,
+                    errorCode: CredentialValidatorConstants.errorCodeInvalidMso
+                )
+            ) {
+                _ = try verifier(at: now)
+                    .verify(credential: try signedCredential(namespaces, valueDigests: valueDigests))
+            }
+        }
+    }
+
+    func testRejectsAMissingOrShortSalt() throws {
+        let salts: [CBOR?] = [nil, .byteString([UInt8](repeating: 1, count: 15)), .utf8String("sixteen chars!!!")]
+        for salt in salts {
+            let item = Signer.item(digestId: 0, identifier: "family_name", value: "Doe", random: salt)
+            assertThrows(
+                ValidationException(
+                    errorMessage: CredentialValidatorConstants.errorMessageInvalidDigestSalt,
+                    errorCode: CredentialValidatorConstants.errorCodeInvalidDigestSalt
+                )
+            ) { _ = try verifier(at: now).verify(credential: try signedCredential([Support.mdlNamespace: [item]])) }
+        }
+    }
+
+    func testRejectsADigestIdOutOfRange() throws {
+        let item = Signer.item(digestId: .unsignedInt(1 << 31), identifier: "family_name", value: "Doe")
+
+        assertThrows(
+            ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageDigestIdOutOfRange,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidDigestId
+            )
+        ) { _ = try verifier(at: now).verify(credential: try signedCredential([Support.mdlNamespace: [item]])) }
+    }
+
+    func testRejectsDuplicateDigestIdsInANamespace() throws {
+        let items = [
+            Signer.item(digestId: 0, identifier: "family_name", value: "Doe"),
+            Signer.item(digestId: 0, identifier: "given_name", value: "Jane"),
+        ]
+
+        assertThrows(
+            ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageInvalidDigestId,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidDigestId
+            )
+        ) { _ = try verifier(at: now).verify(credential: try signedCredential([Support.mdlNamespace: items])) }
+    }
+
+    func testRejectsDuplicateElementIdentifiersInANamespace() throws {
+        let items = [
+            Signer.item(digestId: 0, identifier: "family_name", value: "Doe"),
+            Signer.item(digestId: 1, identifier: "family_name", value: "Roe"),
+        ]
+
+        assertThrows(
+            ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageDuplicateElementIdentifier,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidIssuerSignedItem
+            )
+        ) { _ = try verifier(at: now).verify(credential: try signedCredential([Support.mdlNamespace: items])) }
+    }
+
+    func testHashesItemsExactlyAsReceived() throws {
+        // The issuer encodes the item's bstr length with 2 bytes instead of 1. The digest must be over those bytes;
+        // a re-encoding would use the shortest form.
+        let item = Signer.item(digestId: 0, identifier: "family_name", value: "Doe")
+        let content = try XCTUnwrap(item.encodedCborBytes)
+        XCTAssertLessThan(content.count, 256)
+        let asSent: [UInt8] = [0xD8, 0x18, 0x59, 0x00, UInt8(content.count)] + content
+
+        for (digestedBytes, verifies) in [(asSent, true), (item.encode(), false)] {
+            let digest = MsoMdocVerifier.digest(digestedBytes, algorithm: "SHA-256")
+            let digests: CBOR = [.utf8String(Support.mdlNamespace): [0: .byteString(digest)]]
+            let issuerAuth = try Signer.issuerAuth(
+                mso: Signer.mso(signed: now - day, valueDigests: digests),
+                issuer: try defaultIssuer()
+            )
+            let shortest = CBOR.map([
+                "issuerAuth": .array(issuerAuth),
+                "nameSpaces": [.utf8String(Support.mdlNamespace): [item]],
+            ]).encode()
+            let credential = Support.toBase64Url(try replacing(item.encode(), with: asSent, in: shortest))
+
+            if verifies {
+                XCTAssertTrue(try verifier(at: now).verify(credential: credential))
+            } else {
+                assertThrows(LikelyTamperedException()) { _ = try verifier(at: now).verify(credential: credential) }
+            }
+        }
+    }
+
+    // MARK: docType
+
+    func testRejectsADocTypeThatDoesNotMatchTheMso() throws {
+        let mismatch = ValidationException(
+            errorMessage: CredentialValidatorConstants.errorMessageDocTypeMismatch,
+            errorCode: CredentialValidatorConstants.errorCodeInvalidDocType
+        )
+        let shapeB = try modifiedFixture("mdl-shape-b") { credential in
+            credential["docType"] = "org.iso.18013.5.1.mDL.other"
+        }
+        let shapeC = try modifiedFixture("mdl-shape-c") { credential in
+            var documents = try XCTUnwrap(credential["documents"]?.arrayValue)
+            var document = try XCTUnwrap(documents[0].mapValue)
+            document["docType"] = "org.iso.18013.5.1.mDL.other"
+            documents[0] = .map(document)
+            credential["documents"] = .array(documents)
+        }
+
+        for credential in [shapeB, shapeC] {
+            assertThrows(mismatch) { _ = try verifier(at: fixtureNow).verify(credential: credential) }
+        }
+    }
+
+    func testRejectsALegacyCredentialWithoutDocType() throws {
+        let credential = try modifiedFixture("mdl-shape-b") { credential in
+            credential["docType"] = nil
+        }
+
+        assertThrows(
+            ValidationException(
+                errorMessage: CredentialValidatorConstants.errorMessageMissingDocType,
+                errorCode: CredentialValidatorConstants.errorCodeInvalidDocType
+            )
+        ) { _ = try verifier(at: fixtureNow).verify(credential: credential) }
+    }
+
+    func testDoesNotCheckAnOuterDocTypeForShapeA() throws {
+        // Shape A has no outer docType; an unrelated top-level docType key is ignored.
+        let credential = try modifiedFixture("mdl-valid") { credential in
+            credential["docType"] = "something.else"
+        }
+
+        XCTAssertTrue(try verifier(at: fixtureNow).verify(credential: credential))
+    }
+
     // MARK: Helpers
 
     private func verifier(at instant: Date) -> MsoMdocVerifier {
@@ -296,6 +519,37 @@ final class MsoMdocVerifierTests: XCTestCase {
         assertThrows(expected, file: file, line: line) {
             _ = try verifier(at: now).verify(credential: Signer.credential(issuerAuth: issuerAuth))
         }
+    }
+
+    private func signedCredential(
+        _ namespaces: [String: [CBOR]],
+        valueDigests: CBOR? = nil,
+        digestAlgorithm: String = "SHA-256"
+    ) throws -> String {
+        let digests = try valueDigests ?? Signer.valueDigests(namespaces, algorithm: digestAlgorithm)
+        let mso = Signer.mso(signed: now - day, valueDigests: digests, digestAlgorithm: digestAlgorithm)
+        let issuerAuth = try Signer.issuerAuth(mso: mso, issuer: try defaultIssuer())
+        var namespaceMap: [CBOR: CBOR] = [:]
+        for (namespace, items) in namespaces {
+            namespaceMap[.utf8String(namespace)] = .array(items)
+        }
+        return Signer.credential(issuerAuth: issuerAuth, namespaces: .map(namespaceMap))
+    }
+
+    /// A fixture, decoded, changed by `change`, and encoded again.
+    private func modifiedFixture(_ name: String, _ change: (inout [CBOR: CBOR]) throws -> Void) throws -> String {
+        let bytes = try Base64Decoder().decodeFromBase64Url(try Support.fixture(name))
+        var credential = try XCTUnwrap(try CBOR.decode([UInt8](bytes))?.mapValue)
+        try change(&credential)
+        return Support.toBase64Url(CBOR.map(credential).encode())
+    }
+
+    /// `bytes` with the single occurrence of `old` replaced by `new`.
+    private func replacing(_ old: [UInt8], with new: [UInt8], in bytes: [UInt8]) throws -> [UInt8] {
+        let starts = (0...(bytes.count - old.count)).filter { bytes[$0..<($0 + old.count)].elementsEqual(old) }
+        XCTAssertEqual(starts.count, 1)
+        let start = try XCTUnwrap(starts.first)
+        return Array(bytes[..<start]) + new + Array(bytes[(start + old.count)...])
     }
 
     /// The valid shape A fixture, decoded, with its issuerAuth changed by `change`, and encoded again.
