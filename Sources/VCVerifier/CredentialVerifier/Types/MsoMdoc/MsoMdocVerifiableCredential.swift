@@ -76,6 +76,10 @@ struct MsoMdocVerifiableCredential: VerifiableCredential {
         }
     }
 
+    func verify(credential: String) throws -> Bool {
+        try MsoMdocVerifier(options: options).verify(credential: credential)
+    }
+
     /// Decodes the credential and finds its IssuerSigned part in any of the three shapes:
     ///
     /// - Shape A (OpenID4VCI 1.0, `isLatest` true): `{issuerAuth, nameSpaces}`

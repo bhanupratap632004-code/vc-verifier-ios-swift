@@ -127,11 +127,19 @@ enum MsoMdocTestSigner {
         signed: Date?,
         docType: String = MsoMdocTestSupport.mdlDocType,
         valueDigests: CBOR = [:],
-        digestAlgorithm: String = "SHA-256"
+        digestAlgorithm: String = "SHA-256",
+        validFrom: Date? = nil,
+        validUntil: Date? = nil
     ) -> CBOR {
         var validityInfo: [CBOR: CBOR] = [:]
         if let signed {
             validityInfo["signed"] = tdate(signed)
+        }
+        if let validFrom {
+            validityInfo["validFrom"] = tdate(validFrom)
+        }
+        if let validUntil {
+            validityInfo["validUntil"] = tdate(validUntil)
         }
         return [
             "version": "1.0",

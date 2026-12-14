@@ -1,10 +1,12 @@
 /// One credential format's checks. Mirrors the Kotlin `VerifiableCredential` interface.
 ///
-/// Validation phase: only `validate` for now. `verify` and `checkStatus` are added in the verification and status
-/// phases, as in Kotlin.
+/// `checkStatus` is added in the status phase, as in Kotlin.
 protocol VerifiableCredential: Sendable {
     /// Structural checks that run before the signature. An empty `ValidationStatus` means validation passed.
     func validate(credential: String) -> ValidationStatus
+
+    /// Signature and integrity checks. Returns true when the credential verifies; throws when a check fails.
+    func verify(credential: String) throws -> Bool
 }
 
 extension VerifiableCredential {
