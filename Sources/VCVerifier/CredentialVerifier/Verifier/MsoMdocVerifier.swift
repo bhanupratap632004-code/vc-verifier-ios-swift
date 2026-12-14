@@ -10,8 +10,8 @@ import X509
 /// c) The calculated digests are the same as the digests in the MSO.
 /// d) The docType in the MSO matches the docType of the "Documents" structure.
 ///
-/// The docType-specific (mDL) checks are added in the next commit. As in Kotlin, the DS certificate chain is not
-/// yet checked against a trusted IACA root.
+/// docType-specific checks (for example mDL) run last, after the signature and digests. As in Kotlin, the DS
+/// certificate chain is not yet checked against a trusted IACA root.
 struct MsoMdocVerifier {
     let options: MsoMdocVerificationOptions
 
@@ -37,12 +37,21 @@ struct MsoMdocVerifier {
             let dsPublicKey = try dsCertificateP256Key(dsCertificate)
             try verifySignedWithinDsCertificateValidity(mso, dsCertificate)
             try CoseSignatureVerifier().verify(coseSign1: issuerAuth, publicKey: dsPublicKey)
-            _ = try verifyValueDigests(
+            let decodedItems = try verifyValueDigests(
                 issuerSigned.namespaces,
                 encodedNameSpaceItems: issuerSigned.encodedNameSpaceItems,
                 mso: mso
             )
             try verifyDocType(decodedCredential, mso: mso, isLatest: isLatest)
+            // docType-specific checks (for example mDL), after the signature and digests.
+            if let docTypeVerifier = MdocDocTypes.verifierFor(mso) {
+                try docTypeVerifier.verify(
+                    items: decodedItems,
+                    mso: mso,
+                    dsCertificate: dsCertificate,
+                    options: options
+                )
+            }
             return true
         } catch {
             if error is SignatureVerificationException || error is LikelyTamperedException

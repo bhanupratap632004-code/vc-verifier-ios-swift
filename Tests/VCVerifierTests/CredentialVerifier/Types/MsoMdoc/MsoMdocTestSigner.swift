@@ -30,17 +30,61 @@ enum MsoMdocTestSigner {
         let certificateDer: [UInt8]
     }
 
+    /// The DS certificate extensions. The default is the ISO 18013-5 Table B.3 mDL Document Signer profile:
+    /// critical KeyUsage digitalSignature and critical EKU 1.0.18013.5.1.2.
+    struct DsProfile {
+        var keyUsage: KeyUsage? = KeyUsage(digitalSignature: true)
+        var keyUsageCritical = true
+        var extendedKeyUsages: [ExtendedKeyUsage.Usage]? = [MdlVerifier.mdlDsUsage]
+        var extendedKeyUsageCritical = true
+
+        static var none: DsProfile {
+            DsProfile(keyUsage: nil, extendedKeyUsages: nil)
+        }
+
+        func extensions() throws -> Certificate.Extensions {
+            var extensions = Certificate.Extensions()
+            if let keyUsage {
+                try extensions.append(
+                    keyUsageCritical
+                        ? Critical(keyUsage).makeCertificateExtension()
+                        : keyUsage.makeCertificateExtension()
+                )
+            }
+            if let extendedKeyUsages {
+                let extendedKeyUsage = try ExtendedKeyUsage(extendedKeyUsages)
+                try extensions.append(
+                    extendedKeyUsageCritical
+                        ? Critical(extendedKeyUsage).makeCertificateExtension()
+                        : extendedKeyUsage.makeCertificateExtension()
+                )
+            }
+            return extensions
+        }
+    }
+
     static func makeIssuer(
         notValidBefore: Date,
         notValidAfter: Date,
         useP384: Bool = false,
-        extensions: Certificate.Extensions = Certificate.Extensions()
+        country: String? = "IN",
+        state: String? = "KA",
+        profile: DsProfile = DsProfile()
     ) throws -> Issuer {
-        let subject = try DistinguishedName {
-            CountryName("IN")
-            StateOrProvinceName("KA")
-            CommonName("vc-verifier-ios TEST Document Signer")
+        var subject = DistinguishedName()
+        if let country {
+            subject.append(
+                RelativeDistinguishedName(try .init(type: .RDNAttributeType.countryName, printableString: country))
+            )
         }
+        if let state {
+            subject.append(
+                RelativeDistinguishedName(.init(type: .RDNAttributeType.stateOrProvinceName, utf8String: state))
+            )
+        }
+        subject.append(
+            RelativeDistinguishedName(.init(type: .RDNAttributeType.commonName, utf8String: "vc-verifier-ios TEST DS"))
+        )
         let key: SigningKey
         let publicKey: Certificate.PublicKey
         let privateKey: Certificate.PrivateKey
@@ -67,7 +111,7 @@ enum MsoMdocTestSigner {
             issuer: subject,
             subject: subject,
             signatureAlgorithm: signatureAlgorithm,
-            extensions: extensions,
+            extensions: try profile.extensions(),
             issuerPrivateKey: privateKey
         )
         let secCertificate = try SecCertificate.makeWithCertificate(certificate)
