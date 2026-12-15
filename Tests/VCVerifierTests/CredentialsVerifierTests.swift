@@ -148,8 +148,13 @@ final class CredentialsVerifierTests: XCTestCase {
             verifier(at: now).verify(credential: credential, credentialFormat: .msoMdoc, mdocStrictProfile: false),
             VerificationResult(verificationStatus: true, verificationMessage: "", verificationErrorCode: "")
         )
+        // Default (relaxed, as in Kotlin) and explicit relaxed pass; strict rejects the DS certificate.
         XCTAssertEqual(
             verifier(at: now).verify(credential: credential, credentialFormat: .msoMdoc),
+            VerificationResult(verificationStatus: true, verificationMessage: "", verificationErrorCode: "")
+        )
+        XCTAssertEqual(
+            verifier(at: now).verify(credential: credential, credentialFormat: .msoMdoc, mdocStrictProfile: true),
             VerificationResult(
                 verificationStatus: false,
                 verificationMessage: CredentialValidatorConstants.errorMessageInvalidDsCertKeyUsage,

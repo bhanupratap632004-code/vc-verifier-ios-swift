@@ -30,12 +30,12 @@ public struct CredentialsVerifier: Sendable {
     ///   - validateKeyBindingJwt: SD-JWT only; ignored for other formats.
     ///   - mdocStrictProfile: when `credentialFormat` is mso_mdoc, false relaxes only the mDL DS KeyUsage/EKU check
     ///     and the mDL element type checks; all other mDL checks always run. Temporary, for issuers whose mDLs
-    ///     don't yet meet these requirements.
+    ///     don't yet meet these requirements. Defaults to false, as in Kotlin.
     public func verify(
         credential: String,
         credentialFormat: CredentialFormat,
         validateKeyBindingJwt: Bool = false,
-        mdocStrictProfile: Bool = true
+        mdocStrictProfile: Bool = false
     ) -> VerificationResult {
         let credentialVerifier = credentialVerifierFactory.get(
             credentialFormat: credentialFormat,

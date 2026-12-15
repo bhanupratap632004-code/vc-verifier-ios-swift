@@ -28,6 +28,18 @@ final class MsoMdocCredentialDataTests: XCTestCase {
         XCTAssertNil(items.elementText("nationality", namespace: Support.mdlNamespace))
     }
 
+    func testParseExtractsTheDocumentSignerCertificate() throws {
+        for name in ["mdl-valid", "mdl-shape-b", "mdl-shape-c"] {
+            let parsed = try MsoMdocVerifiableCredential().parse(credential: try Support.fixture(name))
+            XCTAssertNotNil(parsed.credentialData.issuerCertificate, name)
+        }
+        let withoutCertificate = Support.buildLatestCredential(
+            issuerAuth: Support.buildIssuerAuth(mso: Support.buildMso())
+        )
+        let parsed = try MsoMdocVerifiableCredential().parse(credential: withoutCertificate)
+        XCTAssertNil(parsed.credentialData.issuerCertificate)
+    }
+
     func testRejectsItemThatIsNotTag24() {
         let namespaces: [CBOR: CBOR] = [.utf8String(Support.mdlNamespace): .array([.byteString([0xA0])])]
 

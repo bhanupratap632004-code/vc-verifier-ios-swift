@@ -1,4 +1,5 @@
 import SwiftCBOR
+import X509
 
 /// One received IssuerSignedItem, decoded by `decodeIssuerSignedItems`. Mirrors the Kotlin
 /// `DecodedIssuerSignedItem`.
@@ -99,10 +100,34 @@ extension Array where Element == DecodedIssuerSignedItem {
 }
 
 /// The parsed parts of an mdoc that validation and verification read. Mirrors the Kotlin `MsoMdocCredentialData`.
+/// The document signer certificate: the first certificate of x5chain (COSE header 33) in the unprotected header,
+/// which is either one DER certificate (bstr) or an array of them. A certificate present only in the protected header
+/// is ignored. Nil when x5chain is absent, empty, of another type, or not a parsable certificate. Mirrors the Kotlin
+/// `extractDocumentSignerCertificate`.
+func extractDocumentSignerCertificate(_ issuerAuth: [CBOR]) -> Certificate? {
+    guard issuerAuth.count > 1,
+        let x5chain = issuerAuth[1].untagged.mapValue?[.unsignedInt(MsoMdocConstants.x5chainHeaderLabel)]
+    else {
+        return nil
+    }
+    let certificateBytes: [UInt8]?
+    switch x5chain.untagged {
+    case .byteString(let bytes):
+        certificateBytes = bytes
+    case .array(let certificates):
+        certificateBytes = certificates.first?.untagged.byteStringValue
+    default:
+        certificateBytes = nil
+    }
+    return certificateBytes.flatMap { try? Certificate(derEncoded: $0) }
+}
+
 struct MsoMdocCredentialData {
     let docType: CBOR?
     let issuerSigned: IssuerSigned
     let mso: [CBOR: CBOR]
+    /// The document signer certificate from issuerAuth, see `extractDocumentSignerCertificate`.
+    let issuerCertificate: Certificate?
 
     struct IssuerSigned {
         /// COSE_Sign1: `[protected, unprotected, payload, signature]`.

@@ -160,28 +160,44 @@ final class MsoMdocVerifierTests: XCTestCase {
         }
     }
 
-    func testReportsAnUnparsableCertificateAsUnknown() throws {
-        let issuerAuth = try Signer.issuerAuth(
+    func testReportsAnUnparsableCertificateOrUnprotectedHeaderAsAnEmptyChain() throws {
+        // As in Kotlin develop (#306): the DS certificate is read during parse, and anything unusable is "absent".
+        let emptyChain = SignatureVerificationException(
+            message: "Error while doing COSE signature verification - certificate chain is empty"
+        )
+        let unparsableCertificate = try Signer.issuerAuth(
             mso: Signer.mso(signed: now - day),
             issuer: try defaultIssuer(),
             unprotectedHeader: [.unsignedInt(33): .byteString([0x30, 0x03, 0x02, 0x01, 0x01])]
         )
-
-        assertUnknown(prefix: "Error while doing verification of credential - ") {
-            _ = try verifier(at: now).verify(credential: Signer.credential(issuerAuth: issuerAuth))
-        }
-    }
-
-    func testReportsAnUnprotectedHeaderThatIsNotAMapAsUnknown() throws {
-        let credential = try fixtureWithIssuerAuth { issuerAuth in
+        let unprotectedHeaderNotAMap = try fixtureWithIssuerAuth { issuerAuth in
             issuerAuth[1] = "header"
         }
 
+        assertThrows(emptyChain) {
+            _ = try verifier(at: now).verify(credential: Signer.credential(issuerAuth: unparsableCertificate))
+        }
+        assertThrows(emptyChain) { _ = try verifier(at: fixtureNow).verify(credential: unprotectedHeaderNotAMap) }
+    }
+
+    func testIgnoresACertificateOnlyInTheProtectedHeader() throws {
+        let issuer = try defaultIssuer()
+        let protectedHeader: CBOR = [
+            .unsignedInt(1): .negativeInt(6),
+            .unsignedInt(33): .byteString(issuer.certificateDer),
+        ]
+        let issuerAuth = try Signer.issuerAuth(
+            mso: Signer.mso(signed: now - day),
+            issuer: issuer,
+            protectedHeader: protectedHeader.encode(),
+            unprotectedHeader: [:]
+        )
+
         assertThrows(
-            UnknownException(
-                message: "Error while doing verification of credential - Invalid unprotected header in issuerAuth"
+            SignatureVerificationException(
+                message: "Error while doing COSE signature verification - certificate chain is empty"
             )
-        ) { _ = try verifier(at: fixtureNow).verify(credential: credential) }
+        ) { _ = try verifier(at: now).verify(credential: Signer.credential(issuerAuth: issuerAuth)) }
     }
 
     // MARK: DS certificate validity
@@ -581,18 +597,6 @@ final class MsoMdocVerifierTests: XCTestCase {
     ) {
         XCTAssertThrowsError(try body(), file: file, line: line) { error in
             XCTAssertEqual(error as? E, expected, "\(error)", file: file, line: line)
-        }
-    }
-
-    private func assertUnknown(
-        prefix: String,
-        file: StaticString = #filePath,
-        line: UInt = #line,
-        _ body: () throws -> Void
-    ) {
-        XCTAssertThrowsError(try body(), file: file, line: line) { error in
-            let message = (error as? UnknownException)?.message ?? "\(error)"
-            XCTAssertTrue(message.hasPrefix(prefix), message, file: file, line: line)
         }
     }
 }

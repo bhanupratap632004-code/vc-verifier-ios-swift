@@ -124,7 +124,8 @@ struct MsoMdocVerifiableCredential: VerifiableCredential {
                 namespaces: namespaces,
                 encodedNameSpaceItems: encodedNameSpaceItems
             ),
-            mso: mso
+            mso: mso,
+            issuerCertificate: extractDocumentSignerCertificate(issuerAuth)
         )
         return (decodedCredential, credentialData, isLatest)
     }

@@ -33,7 +33,7 @@ struct MsoMdocVerifier {
             let mso = credentialData.mso
 
             try verifyProtectedHeaderAlg(issuerAuth)
-            let dsCertificate = try verifyDsCertificate(issuerAuth)
+            let dsCertificate = try verifyDsCertificate(credentialData.issuerCertificate)
             let dsPublicKey = try dsCertificateP256Key(dsCertificate)
             try verifySignedWithinDsCertificateValidity(mso, dsCertificate)
             try CoseSignatureVerifier().verify(coseSign1: issuerAuth, publicKey: dsPublicKey)
@@ -102,39 +102,14 @@ struct MsoMdocVerifier {
 
     // MARK: DS certificate
 
-    private func verifyDsCertificate(_ issuerAuth: [CBOR]) throws -> Certificate {
-        guard let dsCertificate = try extractCertificate(issuerAuth) else {
+    private func verifyDsCertificate(_ issuerCertificate: Certificate?) throws -> Certificate {
+        guard let dsCertificate = issuerCertificate else {
             throw SignatureVerificationException(
                 message: "Error while doing COSE signature verification - certificate chain is empty"
             )
         }
         try verifyDsCertificateValidity(dsCertificate)
         return dsCertificate
-    }
-
-    /// The first certificate of x5chain (COSE header 33), which is either one DER certificate (bstr) or an array of
-    /// DER certificates. Nil when x5chain is absent, empty or of another type. Kotlin fails an empty array with an
-    /// index error; here it is reported as an empty chain.
-    private func extractCertificate(_ issuerAuth: [CBOR]) throws -> Certificate? {
-        guard issuerAuth.count > 1, let unprotectedHeader = issuerAuth[1].untagged.mapValue else {
-            throw UnknownException(message: "Invalid unprotected header in issuerAuth")
-        }
-        guard let x5chain = unprotectedHeader[.unsignedInt(MsoMdocConstants.x5chainHeaderLabel)] else {
-            return nil
-        }
-        let certificateBytes: [UInt8]?
-        switch x5chain.untagged {
-        case .byteString(let bytes):
-            certificateBytes = bytes
-        case .array(let certificates):
-            certificateBytes = certificates.first?.untagged.byteStringValue
-        default:
-            certificateBytes = nil
-        }
-        guard let certificateBytes else {
-            return nil
-        }
-        return try Certificate(derEncoded: certificateBytes)
     }
 
     /// An expired or not-yet-valid DS certificate is a hard failure: the signature cannot be trusted once the key
