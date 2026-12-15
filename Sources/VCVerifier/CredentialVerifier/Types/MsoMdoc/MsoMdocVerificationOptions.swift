@@ -2,8 +2,9 @@ import Foundation
 
 /// Options for `mso_mdoc` / mDL verification. Mirrors the Kotlin `MsoMdocVerificationOptions`.
 ///
-/// `strictMdlProfile` (default true): false relaxes only the mDL DS KeyUsage/EKU check and the mDL element type
-/// checks; all other mDL checks always run. Temporary, for issuers whose mDLs don't yet meet these requirements.
+/// `strictMdlProfile` (default false, as in Kotlin): false relaxes only the mDL DS KeyUsage/EKU check and the mDL
+/// element type checks; all other mDL checks always run. Temporary, for issuers whose mDLs don't yet meet these
+/// requirements.
 ///
 /// `currentTime` supplies "now" for every mdoc time check (DS certificate validity, validFrom / signed not in the
 /// future, validUntil expiry). Injectable so tests can pin the clock.
@@ -11,7 +12,7 @@ struct MsoMdocVerificationOptions: Sendable {
     let strictMdlProfile: Bool
     let currentTime: @Sendable () -> Date
 
-    init(strictMdlProfile: Bool = true, currentTime: @escaping @Sendable () -> Date = { Date() }) {
+    init(strictMdlProfile: Bool = false, currentTime: @escaping @Sendable () -> Date = { Date() }) {
         self.strictMdlProfile = strictMdlProfile
         self.currentTime = currentTime
     }

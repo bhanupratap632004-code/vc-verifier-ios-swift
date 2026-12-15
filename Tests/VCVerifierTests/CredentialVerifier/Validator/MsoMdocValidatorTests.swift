@@ -415,11 +415,27 @@ final class MsoMdocValidatorTests: XCTestCase {
         }
     }
 
-    func testRelaxedProfileStillValidatesTheValidFixture() throws {
+    func testValidatesTheValidFixtureInBothProfiles() throws {
         let now = try date(staticSampleNow)
-        let options = MsoMdocVerificationOptions(strictMdlProfile: false, currentTime: { now })
+        for strict in [true, false] {
+            let options = MsoMdocVerificationOptions(strictMdlProfile: strict, currentTime: { now })
+            XCTAssertTrue(
+                try MsoMdocValidator(options: options).validate(credential: try Support.fixture("mdl-valid")),
+                "strict: \(strict)"
+            )
+        }
+    }
 
-        XCTAssertTrue(try MsoMdocValidator(options: options).validate(credential: try Support.fixture("mdl-valid")))
+    func testChecksMdlElementTypesOnlyInStrictProfile() throws {
+        // portrait must be a bstr; Inji Certify issues it as text, which only the strict profile rejects.
+        let now = try date(staticSampleNow)
+        let credential = try fixtureWithPortraitAsText()
+
+        XCTAssertTrue(try validator(at: now).validate(credential: credential))
+        assertValidationException(code: CredentialValidatorConstants.errorCodeInvalidMdlElement) {
+            _ = try MsoMdocValidator(options: MsoMdocVerificationOptions(strictMdlProfile: true, currentTime: { now }))
+                .validate(credential: credential)
+        }
     }
 
     // MARK: Helpers
@@ -494,6 +510,24 @@ final class MsoMdocValidatorTests: XCTestCase {
 
     private func date(_ value: String) throws -> Date {
         try XCTUnwrap(DateUtils.parseDate(value), value)
+    }
+
+    /// The valid shape A fixture with its portrait element re-encoded as text (digests are not checked here).
+    private func fixtureWithPortraitAsText() throws -> String {
+        let bytes = try Base64Decoder().decodeFromBase64Url(try Support.fixture("mdl-valid"))
+        var credential = try XCTUnwrap(try CBOR.decode([UInt8](bytes))?.mapValue)
+        var namespaces = try XCTUnwrap(credential["nameSpaces"]?.mapValue)
+        var items = try XCTUnwrap(namespaces[.utf8String(Support.mdlNamespace)]?.arrayValue)
+        for (index, item) in items.enumerated() {
+            var content = try XCTUnwrap(try CBOR.decode(try XCTUnwrap(item.encodedCborBytes))?.mapValue)
+            if content["elementIdentifier"] == "portrait" {
+                content["elementValue"] = "base64-portrait"
+                items[index] = .tagged(.encodedCBORDataItem, .byteString(CBOR.map(content).encode()))
+            }
+        }
+        namespaces[.utf8String(Support.mdlNamespace)] = .array(items)
+        credential["nameSpaces"] = .map(namespaces)
+        return Support.toBase64Url(CBOR.map(credential).encode())
     }
 
     private func validator(at now: Date) -> MsoMdocValidator {

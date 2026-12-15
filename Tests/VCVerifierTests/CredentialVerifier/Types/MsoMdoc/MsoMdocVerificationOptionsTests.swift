@@ -6,14 +6,14 @@ import XCTest
 final class MsoMdocVerificationOptionsTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000)
 
-    func testDefaultsToStrictProfile() {
-        XCTAssertTrue(MsoMdocVerificationOptions().strictMdlProfile)
+    func testDefaultsToRelaxedProfileLikeKotlin() {
+        XCTAssertFalse(MsoMdocVerificationOptions().strictMdlProfile)
     }
 
     func testClockCanBePinned() {
         let pinned = now
-        let options = MsoMdocVerificationOptions(strictMdlProfile: false, currentTime: { pinned })
-        XCTAssertFalse(options.strictMdlProfile)
+        let options = MsoMdocVerificationOptions(strictMdlProfile: true, currentTime: { pinned })
+        XCTAssertTrue(options.strictMdlProfile)
         XCTAssertEqual(options.currentTime(), now)
     }
 
