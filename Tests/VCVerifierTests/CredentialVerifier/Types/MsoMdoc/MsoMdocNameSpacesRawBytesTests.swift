@@ -8,12 +8,15 @@ final class MsoMdocNameSpacesRawBytesTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 
     func testCapturesItemsForShapeA() throws {
-        let credential = issuerSigned(nameSpaces("a", "b"))
+        // Build item "a" once: the SwiftCBOR fork doesn't sort map keys, so encoding the item's map twice can give
+        // different bytes.
+        let itemA = taggedItem("a")
+        let credential = issuerSigned([.utf8String(Support.mdlNamespace): [itemA, taggedItem("b")]])
 
         let raw = try MsoMdocNameSpacesRawBytes.extract(credential.encode())
 
         XCTAssertEqual(try identifiers(of: raw), ["a", "b"])
-        XCTAssertEqual(raw[Support.mdlNamespace]?.first, taggedItem("a").encode())
+        XCTAssertEqual(raw[Support.mdlNamespace]?.first, itemA.encode())
     }
 
     func testCapturesItemsForShapeB() throws {
