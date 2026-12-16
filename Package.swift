@@ -13,7 +13,8 @@ let package = Package(
             targets: ["VCVerifier"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/valpackett/SwiftCBOR.git", .upToNextMinor(from: "0.7.0")),
+        // Same fork and range as the other Inji iOS libraries, so they resolve together in the wallet.
+        .package(url: "https://github.com/abhip2565/SwiftCBOR", .upToNextMinor(from: "0.5.0")),
     ],
     targets: [
         .target(
