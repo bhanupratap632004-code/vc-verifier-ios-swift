@@ -19,3 +19,25 @@ struct ValidationStatus: Sendable, Equatable {
     let validationMessage: String
     let validationErrorCode: String
 }
+
+/// Status of a credential for one status purpose (`revocation` or `suspension`). Mirrors the Kotlin
+/// `CredentialStatusResult`.
+///
+/// `isValid` is false with a nil `error` when the status was read and the credential is revoked or suspended, and
+/// false with an `error` when the status could not be determined.
+public struct CredentialStatusResult: Sendable, Equatable {
+    public let isValid: Bool
+    public let error: StatusCheckException?
+
+    public init(isValid: Bool, error: StatusCheckException?) {
+        self.isValid = isValid
+        self.error = error
+    }
+}
+
+/// The status value read from an `mso_mdoc` Token Status List. Mirrors the Kotlin `MdocCredentialStatus`.
+enum MdocCredentialStatus: Sendable, Equatable {
+    case valid
+    case invalid
+    case suspended
+}
