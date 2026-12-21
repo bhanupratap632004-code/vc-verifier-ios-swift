@@ -69,4 +69,13 @@ extension Dictionary where Key == CBOR, Value == CBOR {
     func getOrNull(_ name: String) -> CBOR? {
         self[.utf8String(name)]
     }
+
+    /// The value for an unsigned integer key, also when the key carries a tag (cbor-java keeps a tag beside the
+    /// item, so a tagged key is still an `UnsignedInteger` there). Mirrors the Kotlin `Map.getByUnsignedKey`.
+    func getByUnsignedKey(_ key: UInt64) -> CBOR? {
+        if let value = self[.unsignedInt(key)] {
+            return value
+        }
+        return first { $0.key.untagged == .unsignedInt(key) }?.value
+    }
 }

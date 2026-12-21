@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SwiftCBOR
+import X509
 import XCTest
 
 @testable import VCVerifier
@@ -63,7 +64,70 @@ final class CoseSignatureVerifierTests: XCTestCase {
         }
     }
 
+    // MARK: Certificate key, alg from the protected header (status list CWT)
+
+    func testCertificateKeyVerifiesEs256Es384AndEs512() throws {
+        let p256 = P256.Signing.PrivateKey()
+        let p384 = P384.Signing.PrivateKey()
+        let p521 = P521.Signing.PrivateKey()
+        let es256: (Data) throws -> Data = { try p256.signature(for: $0).rawRepresentation }
+        let es384: (Data) throws -> Data = { try p384.signature(for: $0).rawRepresentation }
+        let es512: (Data) throws -> Data = { try p521.signature(for: $0).rawRepresentation }
+        let cases: [([UInt8], Certificate.PublicKey, (Data) throws -> Data)] = [
+            ([0xA1, 0x01, 0x26], Certificate.PublicKey(p256.publicKey), es256),  // {1: -7}
+            ([0xA1, 0x01, 0x38, 0x22], Certificate.PublicKey(p384.publicKey), es384),  // {1: -35}
+            ([0xA1, 0x01, 0x38, 0x23], Certificate.PublicKey(p521.publicKey), es512),  // {1: -36}
+        ]
+        for (header, publicKey, sign) in cases {
+            let signed = try coseSign1(protectedHeader: header, sign: sign)
+            XCTAssertNoThrow(try CoseSignatureVerifier().verify(coseSign1: signed, publicKey: publicKey), "\(header)")
+        }
+    }
+
+    func testCertificateKeyAcceptsSignatureHalvesWithLeadingZeros() throws {
+        let signed = try coseSign1(protectedHeader: protectedHeader) {
+            try self.key.signature(for: $0).rawRepresentation
+        }
+        let raw = try XCTUnwrap(signed[3].byteStringValue)
+        var halves: [UInt8] = [0x00]
+        halves += raw.prefix(32)
+        halves.append(0x00)
+        halves += raw.suffix(32)
+        var padded = signed
+        padded[3] = .byteString(halves)
+
+        XCTAssertNoThrow(
+            try CoseSignatureVerifier().verify(coseSign1: padded, publicKey: Certificate.PublicKey(key.publicKey))
+        )
+    }
+
+    func testCertificateKeyRejectsAnotherKeyAnUnsupportedOrMissingAlgAndACorruptSignature() throws {
+        let publicKey = Certificate.PublicKey(key.publicKey)
+        let sign: (Data) throws -> Data = { try self.key.signature(for: $0).rawRepresentation }
+        let otherKey = Certificate.PublicKey(P256.Signing.PrivateKey().publicKey)
+        var corrupt = try coseSign1(protectedHeader: protectedHeader, sign: sign)
+        corrupt[3] = .byteString([UInt8](repeating: 0x01, count: 64))
+        let cases: [([CBOR], Certificate.PublicKey)] = [
+            (try coseSign1(protectedHeader: protectedHeader, sign: sign), otherKey),
+            (try coseSign1(protectedHeader: [0xA1, 0x01, 0x27], sign: sign), publicKey),  // {1: -8}, EdDSA
+            (try coseSign1(protectedHeader: [0xA0], sign: sign), publicKey),  // {}
+            (try coseSign1(protectedHeader: [], sign: sign), publicKey),
+            (corrupt, publicKey),
+        ]
+        for (coseSign1, publicKey) in cases {
+            XCTAssertThrowsError(try CoseSignatureVerifier().verify(coseSign1: coseSign1, publicKey: publicKey)) {
+                XCTAssertTrue($0 is SignatureVerificationException)
+            }
+        }
+    }
+
     // MARK: Helpers
+
+    private func coseSign1(protectedHeader: [UInt8], sign: (Data) throws -> Data) throws -> [CBOR] {
+        let toBeSigned = CoseSignatureVerifier.toBeSigned(protectedHeader: protectedHeader, payload: payload)
+        let signature = try sign(Data(toBeSigned))
+        return [.byteString(protectedHeader), .map([:]), .byteString(payload), .byteString([UInt8](signature))]
+    }
 
     private func coseSign1() throws -> [CBOR] {
         let toBeSigned = CoseSignatureVerifier.toBeSigned(protectedHeader: protectedHeader, payload: payload)
