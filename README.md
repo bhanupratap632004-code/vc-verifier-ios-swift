@@ -2,7 +2,7 @@
 
 Swift library to validate and verify Verifiable Credentials. It is the iOS counterpart of the Kotlin [vc-verifier](https://github.com/inji/vc-verifier) and exposes the same API shape.
 
-> **Status:** initial setup. Only the package and folder structure are in place; no verification logic is implemented yet.
+> **Status:** `mso_mdoc` (ISO 18013-5) validation, verification and IETF Token Status List checks are implemented. Other credential formats are not supported yet.
 
 ## Requirements
 
