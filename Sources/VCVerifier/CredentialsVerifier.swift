@@ -5,20 +5,29 @@ import Foundation
 /// ```swift
 /// let result = CredentialsVerifier().verify(credential: mdoc, credentialFormat: .msoMdoc)
 /// if result.verificationStatus { ... }
-/// ```
 ///
-/// `getCredentialStatus` and `verifyAndGetCredentialStatus` are added in the status phase, as in Kotlin.
+/// let summary = try await CredentialsVerifier().verifyAndGetCredentialStatus(
+///     credential: mdoc,
+///     credentialFormat: .msoMdoc
+/// )
+/// if summary.credentialStatus["revocation"]?.isValid == false { ... }
+/// ```
 public struct CredentialsVerifier: Sendable {
-    private let credentialVerifierFactory = CredentialVerifierFactory()
+    private let credentialVerifierFactory: CredentialVerifierFactory
     private let currentTime: @Sendable () -> Date
 
     public init() {
         self.init(currentTime: { Date() })
     }
 
-    /// `currentTime` replaces the clock for the mso_mdoc time checks, so tests can pin it.
-    init(currentTime: @escaping @Sendable () -> Date) {
+    /// `currentTime` replaces the clock for the mso_mdoc time checks, and `networkManager` the client for the
+    /// status list fetch, so tests can pin both.
+    init(
+        currentTime: @escaping @Sendable () -> Date,
+        networkManager: NetworkManagerClient = .shared
+    ) {
         self.currentTime = currentTime
+        self.credentialVerifierFactory = CredentialVerifierFactory(networkManager: networkManager)
     }
 
     /// Validates, then verifies, a credential.
@@ -91,5 +100,51 @@ public struct CredentialsVerifier: Sendable {
                 verificationErrorCode: CredentialVerifierConstants.errorCodeVerificationFailed
             )
         }
+    }
+
+    /// The credential status per purpose (`revocation`, `suspension`), keeping only `statusPurposeList` (all when
+    /// empty, compared case-insensitively).
+    ///
+    /// For mso_mdoc this reads the IETF Token Status List that the MSO `status.status_list` points to. An empty map
+    /// means the credential has no status list. Failures are reported per purpose in `CredentialStatusResult.error`,
+    /// not thrown. Formats without status checking return an empty map, as in Kotlin.
+    public func getCredentialStatus(
+        credential: String,
+        credentialFormat: CredentialFormat,
+        statusPurposeList: [String] = []
+    ) async throws -> [String: CredentialStatusResult] {
+        do {
+            return try await credentialVerifierFactory.get(credentialFormat: credentialFormat)
+                .checkStatus(credential: credential, statusPurposes: statusPurposeList)
+        } catch is UnsupportedOperationException {
+            return [:]
+        }
+    }
+
+    /// Runs `verify`, then `getCredentialStatus` when verification succeeds. The status is not checked for a
+    /// credential that fails verification, so `credentialStatus` is empty then. An expired credential that otherwise
+    /// verifies still gets its status checked, as in Kotlin.
+    public func verifyAndGetCredentialStatus(
+        credential: String,
+        credentialFormat: CredentialFormat,
+        statusPurposeList: [String] = [],
+        validateKeyBindingJwt: Bool = false,
+        mdocStrictProfile: Bool = false
+    ) async throws -> CredentialVerificationSummary {
+        let verificationResult = verify(
+            credential: credential,
+            credentialFormat: credentialFormat,
+            validateKeyBindingJwt: validateKeyBindingJwt,
+            mdocStrictProfile: mdocStrictProfile
+        )
+        guard verificationResult.verificationStatus else {
+            return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: [:])
+        }
+        let credentialStatus = try await getCredentialStatus(
+            credential: credential,
+            credentialFormat: credentialFormat,
+            statusPurposeList: statusPurposeList
+        )
+        return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: credentialStatus)
     }
 }

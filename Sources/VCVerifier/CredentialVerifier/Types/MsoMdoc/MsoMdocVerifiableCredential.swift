@@ -1,5 +1,6 @@
 import Foundation
 import SwiftCBOR
+import X509
 
 /// Keys and limits of the ISO 18013-5 mdoc structures. Mirrors the constants in the Kotlin
 /// `MsoMdocVerifiableCredential.kt`.
@@ -54,9 +55,15 @@ func requireSupportedDigestAlgorithm(_ mso: [CBOR: CBOR]) throws -> String {
 /// `mso_mdoc` credentials (ISO 18013-5). Mirrors the Kotlin `MsoMdocVerifiableCredential`.
 struct MsoMdocVerifiableCredential: VerifiableCredential {
     let options: MsoMdocVerificationOptions
+    /// The client for the status list fetch. `NetworkManagerClient.shared` except in tests.
+    let networkManager: NetworkManagerClient
 
-    init(options: MsoMdocVerificationOptions = MsoMdocVerificationOptions()) {
+    init(
+        options: MsoMdocVerificationOptions = MsoMdocVerificationOptions(),
+        networkManager: NetworkManagerClient = .shared
+    ) {
         self.options = options
+        self.networkManager = networkManager
     }
 
     func validate(credential: String) -> ValidationStatus {
@@ -78,6 +85,66 @@ struct MsoMdocVerifiableCredential: VerifiableCredential {
 
     func verify(credential: String) throws -> Bool {
         try MsoMdocVerifier(options: options).verify(credential: credential)
+    }
+
+    /// Reads the credential status from the IETF Token Status List that the MSO `status.status_list` points to.
+    ///
+    /// The status list is fetched only after the issuerAuth signature is checked against its x5chain certificate,
+    /// since that certificate decides who may sign the status list. Every failure is reported as a status result,
+    /// never thrown, as in Kotlin.
+    func checkStatus(credential: String, statusPurposes: [String]?) async -> [String: CredentialStatusResult] {
+        do {
+            let (_, credentialData, _) = try parse(credential: credential, captureRawNameSpaces: false)
+            let checker = MdocStatusListChecker(networkManager: networkManager)
+            switch checker.parseStatusPointer(credentialData.mso) {
+            case .absent:
+                return [:]
+            case .malformed(let errorCode, let errorMessage):
+                return MdocStatusResults.filterByRequestedPurposes(
+                    MdocStatusResults.failure(errorCode: errorCode, errorMessage: errorMessage),
+                    statusPurposes: statusPurposes
+                )
+            case .found:
+                guard issuerAuthSignatureBindsCertificate(credentialData) else {
+                    return MdocStatusResults.filterByRequestedPurposes(
+                        MdocStatusResults.failure(
+                            errorCode: MdocStatusConstants.statusListUntrustedIssuer,
+                            errorMessage: "mDoc issuerAuth signature is not verified; cannot authorize status signer"
+                        ),
+                        statusPurposes: statusPurposes
+                    )
+                }
+                return await checker.getStatuses(
+                    mso: credentialData.mso,
+                    statusPurposes: statusPurposes,
+                    issuerCertificate: credentialData.issuerCertificate
+                )
+            }
+        } catch {
+            return MdocStatusResults.filterByRequestedPurposes(
+                MdocStatusResults.failure(
+                    errorCode: MdocStatusConstants.statusReferenceMalformed,
+                    errorMessage: "Failed to read MSO status pointer: \(errorMessage(of: error))"
+                ),
+                statusPurposes: statusPurposes
+            )
+        }
+    }
+
+    /// True when issuerAuth carries a valid signature by its own x5chain certificate.
+    private func issuerAuthSignatureBindsCertificate(_ credentialData: MsoMdocCredentialData) -> Bool {
+        guard let certificate = credentialData.issuerCertificate else {
+            return false
+        }
+        do {
+            try CoseSignatureVerifier().verify(
+                coseSign1: credentialData.issuerSigned.issuerAuth,
+                publicKey: certificate.publicKey
+            )
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Decodes the credential and finds its IssuerSigned part in any of the three shapes:

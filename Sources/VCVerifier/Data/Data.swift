@@ -35,6 +35,20 @@ public struct CredentialStatusResult: Sendable, Equatable {
     }
 }
 
+/// The verification result together with the credential status per purpose. Mirrors the Kotlin
+/// `CredentialVerificationSummary`.
+///
+/// `credentialStatus` is empty when verification fails, since the status is only checked for a verified credential.
+public struct CredentialVerificationSummary: Sendable, Equatable {
+    public let verificationResult: VerificationResult
+    public let credentialStatus: [String: CredentialStatusResult]
+
+    public init(verificationResult: VerificationResult, credentialStatus: [String: CredentialStatusResult]) {
+        self.verificationResult = verificationResult
+        self.credentialStatus = credentialStatus
+    }
+}
+
 /// The status value read from an `mso_mdoc` Token Status List. Mirrors the Kotlin `MdocCredentialStatus`.
 enum MdocCredentialStatus: Sendable, Equatable {
     case valid
