@@ -4,10 +4,10 @@ import XCTest
 @testable import VCVerifier
 
 /// Mirrors the parse() cases of the Kotlin `MsoMdocVerifiableCredentialTest`.
-final class MsoMdocVerifiableCredentialTests: XCTestCase {
+final class MsoMdocParserTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 
-    private let credentialParser = MsoMdocVerifiableCredential()
+    private let credentialParser = MsoMdocParser()
 
     // MARK: Structural variants
 
@@ -139,10 +139,10 @@ final class MsoMdocVerifiableCredentialTests: XCTestCase {
         }
     }
 
-    // MARK: validate()
+    // MARK: MsoMdocVerifiableCredential.validate()
 
     func testValidateReportsGenericErrorForUndecodableCredential() {
-        let status = credentialParser.validate(credential: "not-valid-base64url!!!")
+        let status = MsoMdocVerifiableCredential().validate(credential: "not-valid-base64url!!!")
 
         XCTAssertEqual(status.validationErrorCode, CredentialValidatorConstants.errorCodeGeneric)
         XCTAssertTrue(
@@ -156,7 +156,9 @@ final class MsoMdocVerifiableCredentialTests: XCTestCase {
 
     func testValidateReportsValidationExceptionCode() {
         let issuerAuth = Support.buildIssuerAuth(mso: Support.buildMso(), tagPayload: false)
-        let status = credentialParser.validate(credential: Support.buildLatestCredential(issuerAuth: issuerAuth))
+        let status = MsoMdocVerifiableCredential().validate(
+            credential: Support.buildLatestCredential(issuerAuth: issuerAuth)
+        )
 
         XCTAssertEqual(status.validationErrorCode, CredentialValidatorConstants.errorCodeInvalidMso)
         XCTAssertEqual(status.validationMessage, CredentialValidatorConstants.errorMessageMsoNotTagged)

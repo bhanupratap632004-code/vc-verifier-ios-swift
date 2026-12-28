@@ -7,7 +7,7 @@ final class MsoMdocCredentialDataTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 
     func testDecodesEveryItemOfTheValidFixture() throws {
-        let parsed = try MsoMdocVerifiableCredential().parse(credential: try Support.fixture("mdl-valid"))
+        let parsed = try MsoMdocParser().parse(credential: try Support.fixture("mdl-valid"))
 
         let items = try decodeIssuerSignedItems(parsed.credentialData.issuerSigned.namespaces)
 
@@ -30,13 +30,13 @@ final class MsoMdocCredentialDataTests: XCTestCase {
 
     func testParseExtractsTheDocumentSignerCertificate() throws {
         for name in ["mdl-valid", "mdl-shape-b", "mdl-shape-c"] {
-            let parsed = try MsoMdocVerifiableCredential().parse(credential: try Support.fixture(name))
+            let parsed = try MsoMdocParser().parse(credential: try Support.fixture(name))
             XCTAssertNotNil(parsed.credentialData.issuerCertificate, name)
         }
         let withoutCertificate = Support.buildLatestCredential(
             issuerAuth: Support.buildIssuerAuth(mso: Support.buildMso())
         )
-        let parsed = try MsoMdocVerifiableCredential().parse(credential: withoutCertificate)
+        let parsed = try MsoMdocParser().parse(credential: withoutCertificate)
         XCTAssertNil(parsed.credentialData.issuerCertificate)
     }
 

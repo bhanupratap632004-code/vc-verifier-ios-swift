@@ -138,3 +138,17 @@ struct MsoMdocCredentialData {
         let encodedNameSpaceItems: [String: [[UInt8]]]
     }
 }
+
+/// Returns the MSO digestAlgorithm, or throws when it is missing or not SHA-256 / SHA-384 / SHA-512.
+/// Shared by validation and verification, since verify can run without validate.
+func requireSupportedDigestAlgorithm(_ mso: [CBOR: CBOR]) throws -> String {
+    guard let digestAlgorithm = mso.getOrNull(MsoMdocConstants.digestAlgorithm)?.stringValue,
+        MsoMdocConstants.supportedDigestAlgorithms.contains(digestAlgorithm)
+    else {
+        throw ValidationException(
+            errorMessage: CredentialValidatorConstants.errorMessageInvalidDigestAlgorithm,
+            errorCode: CredentialValidatorConstants.errorCodeInvalidDigestAlgorithm
+        )
+    }
+    return digestAlgorithm
+}

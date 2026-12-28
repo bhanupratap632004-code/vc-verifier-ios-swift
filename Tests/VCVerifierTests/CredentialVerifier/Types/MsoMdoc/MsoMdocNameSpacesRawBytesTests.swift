@@ -72,7 +72,7 @@ final class MsoMdocNameSpacesRawBytesTests: XCTestCase {
             Array(definite[..<arrayHeaderIndex]) + [0x9F] + Array(definite[(arrayHeaderIndex + 1)...]) + [0xFF]
 
         XCTAssertNoThrow(try CBOR.decode(indefinite))
-        XCTAssertThrowsError(try MsoMdocVerifiableCredential().parse(credential: Support.toBase64Url(indefinite))) {
+        XCTAssertThrowsError(try MsoMdocParser().parse(credential: Support.toBase64Url(indefinite))) {
             error in
             XCTAssertEqual(
                 error as? ValidationException,
@@ -138,7 +138,7 @@ final class MsoMdocNameSpacesRawBytesTests: XCTestCase {
     // MARK: parse
 
     func testParseCapturesTheItemBytesOfTheValidFixture() throws {
-        let parsed = try MsoMdocVerifiableCredential().parse(credential: try Support.fixture("mdl-valid"))
+        let parsed = try MsoMdocParser().parse(credential: try Support.fixture("mdl-valid"))
         let issuerSigned = parsed.credentialData.issuerSigned
 
         let captured = try XCTUnwrap(issuerSigned.encodedNameSpaceItems[Support.mdlNamespace])
@@ -149,7 +149,7 @@ final class MsoMdocNameSpacesRawBytesTests: XCTestCase {
     }
 
     func testParseSkipsTheCaptureWhenNotRequested() throws {
-        let parsed = try MsoMdocVerifiableCredential()
+        let parsed = try MsoMdocParser()
             .parse(credential: try Support.fixture("mdl-valid"), captureRawNameSpaces: false)
 
         XCTAssertTrue(parsed.credentialData.issuerSigned.encodedNameSpaceItems.isEmpty)
@@ -157,7 +157,7 @@ final class MsoMdocNameSpacesRawBytesTests: XCTestCase {
 
     func testParseCapturesEveryFixtureShape() throws {
         for name in ["mdl-valid", "mdl-shape-b", "mdl-shape-c", "mdl-expired", "mdl-missing-ds-eku"] {
-            let parsed = try MsoMdocVerifiableCredential().parse(credential: try Support.fixture(name))
+            let parsed = try MsoMdocParser().parse(credential: try Support.fixture(name))
             let issuerSigned = parsed.credentialData.issuerSigned
             let decodedCount = issuerSigned.namespaces[.utf8String(Support.mdlNamespace)]?.arrayValue?.count
             XCTAssertNotNil(decodedCount, name)

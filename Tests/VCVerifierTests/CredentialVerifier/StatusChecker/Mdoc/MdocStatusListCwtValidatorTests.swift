@@ -1,3 +1,4 @@
+import Foundation
 import SwiftCBOR
 import X509
 import XCTest
@@ -125,7 +126,7 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
     }
 
     func testNbfInTheFutureIsNotActive() {
-        let validatorAtNow = MdocStatusListCwtValidator(nowSeconds: { 1_000 })
+        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: 1_000) })
 
         assertStatusError(MdocStatusConstants.statusListNotActive) {
             try validatorAtNow.validate(
@@ -137,7 +138,7 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
     }
 
     func testNbfEqualToNowIsValid() throws {
-        let validatorAtNow = MdocStatusListCwtValidator(nowSeconds: { 2_000 })
+        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: 2_000) })
 
         let validated = try validatorAtNow.validate(
             cwtBytes: try Support.statusListCwt(bits: 1, values: [0], nbf: 2_000, exp: 3_000),
@@ -154,7 +155,7 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
 
     func testExpEqualToNowIsExpired() {
         let now: Int64 = 1_700_000_100
-        let validatorAtNow = MdocStatusListCwtValidator(nowSeconds: { now })
+        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: TimeInterval(now)) })
 
         assertStatusError(MdocStatusConstants.statusListExpired) {
             try validatorAtNow.validate(

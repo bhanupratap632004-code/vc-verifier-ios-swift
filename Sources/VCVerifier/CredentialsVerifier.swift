@@ -46,14 +46,17 @@ public struct CredentialsVerifier: Sendable {
         validateKeyBindingJwt: Bool = false,
         mdocStrictProfile: Bool = false
     ) -> VerificationResult {
-        let credentialVerifier = credentialVerifierFactory.get(
-            credentialFormat: credentialFormat,
-            mdocOptions: MsoMdocVerificationOptions(strictMdlProfile: mdocStrictProfile, currentTime: currentTime)
-        )
-        let validationStatus = credentialVerifier.validate(
-            credential: credential,
+        verificationResult(
+            of: prepare(credential, credentialFormat, mdocStrictProfile: mdocStrictProfile),
             validateKeyBindingJwt: validateKeyBindingJwt
         )
+    }
+
+    private func verificationResult(
+        of credential: any PreparedCredential,
+        validateKeyBindingJwt: Bool
+    ) -> VerificationResult {
+        let validationStatus = credential.validate(validateKeyBindingJwt: validateKeyBindingJwt)
         if !validationStatus.validationMessage.isEmpty
             && validationStatus.validationErrorCode != CredentialValidatorConstants.errorCodeVcExpired
         {
@@ -65,7 +68,7 @@ public struct CredentialsVerifier: Sendable {
         }
 
         do {
-            guard try credentialVerifier.verify(credential: credential) else {
+            guard try credential.verify() else {
                 return VerificationResult(
                     verificationStatus: false,
                     verificationMessage: CredentialVerifierConstants.errorMessageVerificationFailed,
@@ -113,9 +116,18 @@ public struct CredentialsVerifier: Sendable {
         credentialFormat: CredentialFormat,
         statusPurposeList: [String] = []
     ) async throws -> [String: CredentialStatusResult] {
+        try await credentialStatus(
+            of: prepare(credential, credentialFormat, mdocStrictProfile: false),
+            statusPurposeList: statusPurposeList
+        )
+    }
+
+    private func credentialStatus(
+        of credential: any PreparedCredential,
+        statusPurposeList: [String]
+    ) async throws -> [String: CredentialStatusResult] {
         do {
-            return try await credentialVerifierFactory.get(credentialFormat: credentialFormat)
-                .checkStatus(credential: credential, statusPurposes: statusPurposeList)
+            return try await credential.checkStatus(statusPurposes: statusPurposeList)
         } catch is UnsupportedOperationException {
             return [:]
         }
@@ -131,20 +143,31 @@ public struct CredentialsVerifier: Sendable {
         validateKeyBindingJwt: Bool = false,
         mdocStrictProfile: Bool = false
     ) async throws -> CredentialVerificationSummary {
-        let verificationResult = verify(
-            credential: credential,
-            credentialFormat: credentialFormat,
-            validateKeyBindingJwt: validateKeyBindingJwt,
-            mdocStrictProfile: mdocStrictProfile
+        let preparedCredential = prepare(credential, credentialFormat, mdocStrictProfile: mdocStrictProfile)
+        let verificationResult = self.verificationResult(
+            of: preparedCredential,
+            validateKeyBindingJwt: validateKeyBindingJwt
         )
         guard verificationResult.verificationStatus else {
             return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: [:])
         }
-        let credentialStatus = try await getCredentialStatus(
-            credential: credential,
-            credentialFormat: credentialFormat,
+        let credentialStatus = try await self.credentialStatus(
+            of: preparedCredential,
             statusPurposeList: statusPurposeList
         )
         return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: credentialStatus)
+    }
+
+    /// The credential parsed once. Every check, the status check included, uses `currentTime`.
+    private func prepare(
+        _ credential: String,
+        _ credentialFormat: CredentialFormat,
+        mdocStrictProfile: Bool
+    ) -> any PreparedCredential {
+        let verifiableCredential = credentialVerifierFactory.get(
+            credentialFormat: credentialFormat,
+            mdocOptions: MsoMdocVerificationOptions(strictMdlProfile: mdocStrictProfile, currentTime: currentTime)
+        )
+        return verifiableCredential.prepare(credential: credential)
     }
 }

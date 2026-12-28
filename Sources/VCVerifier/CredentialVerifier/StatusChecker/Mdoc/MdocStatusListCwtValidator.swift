@@ -18,14 +18,16 @@ struct ValidatedStatusListCwt: Sendable, Equatable {
 /// platforms. Integer claims are read as Kotlin's `BigInteger.toLong()` does (values above `Int64.max` wrap).
 struct MdocStatusListCwtValidator: Sendable {
     private let signatureVerifier: CoseSignatureVerifier
-    private let nowSeconds: @Sendable () -> Int64
+    private let currentTime: @Sendable () -> Date
 
+    /// `currentTime` is the clock of the credential checks (`MsoMdocVerificationOptions.currentTime`), so the
+    /// credential and its status list are checked at the same instant.
     init(
         signatureVerifier: CoseSignatureVerifier = CoseSignatureVerifier(),
-        nowSeconds: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970) }
+        currentTime: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.signatureVerifier = signatureVerifier
-        self.nowSeconds = nowSeconds
+        self.currentTime = currentTime
     }
 
     func validate(
@@ -46,7 +48,7 @@ struct MdocStatusListCwtValidator: Sendable {
             )
         }
         _ = try requireUnsignedClaim(claims, MdocStatusConstants.cwtClaimIat, "iat")
-        let now = nowSeconds()
+        let now = Int64(currentTime().timeIntervalSince1970)
         if let nbfItem = claims.getByUnsignedKey(MdocStatusConstants.cwtClaimNbf) {
             let nbf = try readUnsigned(nbfItem, "nbf")
             if now < nbf {

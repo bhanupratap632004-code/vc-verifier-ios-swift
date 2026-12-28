@@ -23,11 +23,16 @@ struct MsoMdocVerifier {
     /// `LikelyTamperedException` or `ValidationException`. Any other failure is reported as an `UnknownException`,
     /// as in Kotlin.
     func verify(credential: String) throws -> Bool {
+        try verify(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
+    }
+
+    /// `verify(credential:)` for a credential already parsed. A parse failure is reported as it would be there.
+    func verify(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
             // The credential shape only decides where IssuerSigned is found; every check runs the same way for
             // shapes A, B and C.
-            let (decodedCredential, credentialData, isLatest) = try MsoMdocVerifiableCredential(options: options)
-                .parse(credential: credential)
+            let parsed = try MsoMdocParser().withEncodedNameSpaceItems(try parseResult.get())
+            let credentialData = parsed.credentialData
             let issuerSigned = credentialData.issuerSigned
             let issuerAuth = issuerSigned.issuerAuth
             let mso = credentialData.mso
@@ -42,7 +47,7 @@ struct MsoMdocVerifier {
                 encodedNameSpaceItems: issuerSigned.encodedNameSpaceItems,
                 mso: mso
             )
-            try verifyDocType(decodedCredential, mso: mso, isLatest: isLatest)
+            try verifyDocType(parsed.decodedCredential, mso: mso, isLatest: parsed.isLatest)
             // docType-specific checks (for example mDL), after the signature and digests.
             if let docTypeVerifier = MdocDocTypes.verifierFor(mso) {
                 try docTypeVerifier.verify(
@@ -284,7 +289,7 @@ struct MsoMdocVerifier {
         guard !isLatest else {
             return
         }
-        // Read from the same place IssuerSigned was taken (see MsoMdocVerifiableCredential.parse): documents[0]
+        // Read from the same place IssuerSigned was taken (see MsoMdocParser): documents[0]
         // when "documents" is present, otherwise the top level.
         let documentDocType: CBOR?
         if let documents = decodedCredential.getOrNull(MsoMdocConstants.documents) {

@@ -288,6 +288,31 @@ final class CredentialsVerifierMdocStatusTests: XCTestCase {
         XCTAssertTrue(StubURLProtocol.requests.isEmpty)
     }
 
+    func testStatusListIsCheckedWithTheVerifierClock() async throws {
+        let notActiveUntil: UInt64 = 1_767_225_600  // 2026-01-01
+        StubURLProtocol.serve(
+            try Support.statusListCwt(bits: 1, values: [0], nbf: notActiveUntil),
+            at: Support.statusUri
+        )
+        let verifierIn2025 = CredentialsVerifier(
+            currentTime: { Date(timeIntervalSince1970: 1_750_000_000) },
+            networkManager: StubURLProtocol.networkManager()
+        )
+
+        let result = try await verifierIn2025.verifyAndGetCredentialStatus(
+            credential: try Support.mdocWithStatus(),
+            credentialFormat: .msoMdoc
+        )
+        let status = try await verifierIn2025.getCredentialStatus(
+            credential: try Support.mdocWithStatus(),
+            credentialFormat: .msoMdoc
+        )
+
+        XCTAssertTrue(result.verificationResult.verificationStatus)
+        Support.assertStatusError(result, .statusListNotActive)
+        XCTAssertEqual(status[Support.revocation]?.error?.errorCode, .statusListNotActive)
+    }
+
     func testFormatsWithoutStatusCheckingThrowUnsupportedOperation() async throws {
         struct NoStatusCredential: VerifiableCredential {
             func validate(credential: String) -> ValidationStatus {

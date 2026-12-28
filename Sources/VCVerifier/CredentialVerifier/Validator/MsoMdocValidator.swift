@@ -15,12 +15,15 @@ struct MsoMdocValidator {
     /// Returns true when the credential passes, otherwise throws a `ValidationException` with the failing code.
     /// Any other failure is reported as an `UnknownException`, as in Kotlin.
     func validate(credential: String) throws -> Bool {
+        try validate(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
+    }
+
+    /// `validate(credential:)` for a credential already parsed. A parse failure is reported as it would be there.
+    func validate(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
             // The credential shape (A/B/C) only decides where IssuerSigned is found;
             // every MSO check below applies to all shapes.
-            let credentialData = try MsoMdocVerifiableCredential(options: options)
-                .parse(credential: credential, captureRawNameSpaces: false)
-                .credentialData
+            let credentialData = try parseResult.get().credentialData
             let mso = credentialData.mso
 
             try validateMsoStructure(mso)
