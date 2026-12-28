@@ -135,6 +135,66 @@ final class MsoMdocVerifierTests: XCTestCase {
         }
     }
 
+    func testRejectsAnInvalidCritOrALabelInBothHeaders() throws {
+        let issuer = try defaultIssuer()
+        let x5chain = CBOR.byteString(issuer.certificateDer)
+        let es256 = CBOR.negativeInt(6)
+        let withX5chain: [CBOR: CBOR] = [33: x5chain]
+        var cases: [([CBOR: CBOR], [CBOR: CBOR])] = []
+        // crit names kid (4), which this verifier does not process.
+        let critKid: [CBOR: CBOR] = [1: es256, 2: [4], 4: .byteString([0x01])]
+        cases.append((critKid, withX5chain))
+        // crit is empty.
+        let emptyCrit: [CBOR: CBOR] = [1: es256, 2: []]
+        cases.append((emptyCrit, withX5chain))
+        // crit names x5chain, which is not in the protected header.
+        let critX5chain: [CBOR: CBOR] = [1: es256, 2: [33]]
+        cases.append((critX5chain, withX5chain))
+        // crit is in the unprotected header.
+        let unprotectedCrit: [CBOR: CBOR] = [33: x5chain, 2: [1]]
+        cases.append(([1: es256], unprotectedCrit))
+        // alg is in both headers.
+        let unprotectedAlg: [CBOR: CBOR] = [33: x5chain, 1: es256]
+        cases.append(([1: es256], unprotectedAlg))
+        for (protectedHeader, unprotectedHeader) in cases {
+            let issuerAuth = try Signer.issuerAuth(
+                mso: Signer.mso(signed: now - day),
+                issuer: issuer,
+                protectedHeader: CBOR.map(protectedHeader).encode(),
+                unprotectedHeader: .map(unprotectedHeader)
+            )
+            XCTAssertThrowsError(
+                try verifier(at: now).verify(credential: Signer.credential(issuerAuth: issuerAuth)),
+                "\(protectedHeader) \(unprotectedHeader)"
+            ) { error in
+                XCTAssertEqual(
+                    (error as? ValidationException)?.errorCode,
+                    CredentialValidatorConstants.errorCodeInvalidProtectedHeader
+                )
+            }
+        }
+    }
+
+    func testAcceptsCritNamingAProcessedProtectedLabel() throws {
+        let issuer = try defaultIssuer()
+        let issuerAuth = try Signer.issuerAuth(
+            mso: Signer.mso(signed: now - day),
+            issuer: issuer,
+            protectedHeader: CBOR.map([1: .negativeInt(6), 2: [1]]).encode()
+        )
+
+        XCTAssertTrue(try verifier(at: now).verify(credential: Signer.credential(issuerAuth: issuerAuth)))
+    }
+
+    func testRejectsARepeatedLabelInTheProtectedHeader() throws {
+        let malformed = ValidationException(
+            errorMessage: CredentialValidatorConstants.errorMessageMalformedProtectedHeader,
+            errorCode: CredentialValidatorConstants.errorCodeInvalidProtectedHeader
+        )
+        // {1: -7, 1: -7}
+        try assertGeneratedCredentialThrows(malformed, protectedHeader: [0xA2, 0x01, 0x26, 0x01, 0x26])
+    }
+
     // MARK: x5chain
 
     func testRejectsAMissingOrEmptyX5chain() throws {

@@ -32,16 +32,16 @@ struct CoseSignatureVerifier {
     /// Throws `SignatureVerificationException` unless `coseSign1` carries a valid ECDSA signature by `publicKey`,
     /// with the algorithm taken from the protected header `alg`: ES256, ES384 or ES512.
     ///
-    /// Mirrors identity-credential `Util.coseSign1CheckSignature`, which the Kotlin status list check uses through
-    /// `CoseSignatureVerifierImpl`: the signature is split in half into r and s, and any EC key curve is accepted
-    /// for any of the three algorithms. The mdoc `issuerAuth` check stays ES256-only (see `MsoMdocVerifier`).
+    /// As identity-credential `Util.coseSign1CheckSignature` (used by the Kotlin status list check), any EC key curve
+    /// is accepted for any of the three algorithms. The mdoc `issuerAuth` check stays ES256-only (see
+    /// `MsoMdocVerifier`).
     func verify(coseSign1: [CBOR], publicKey: Certificate.PublicKey) throws {
         let failure = SignatureVerificationException(message: "Error while doing COSE signature verification")
         guard coseSign1.count >= 4,
             let protectedHeader = coseSign1[0].untagged.byteStringValue,
             let payload = coseSign1[2].untagged.byteStringValue,
             let signature = coseSign1[3].untagged.byteStringValue,
-            let alg = (try? CBOR.decode(protectedHeader))?.mapValue?[.unsignedInt(1)]?.untagged
+            let alg = (try? StrictCbor.decode(protectedHeader))?.mapValue?[.unsignedInt(1)]?.untagged
         else {
             throw failure
         }
@@ -62,51 +62,38 @@ struct CoseSignatureVerifier {
         }
     }
 
+    /// The signature must be the fixed-width `r || s` of the key's curve (RFC 9053 §2.1): 64 bytes for P-256, 96
+    /// for P-384 and 132 for P-521. Any other length is rejected, not padded or trimmed.
     private static func isValidEcdsaSignature<D: CryptoKit.Digest>(
         _ signature: [UInt8],
         for digest: D,
         publicKey: Certificate.PublicKey
     ) -> Bool {
         if let key = P256.Signing.PublicKey(publicKey) {
-            guard let raw = rawSignature(signature, fieldSize: 32),
-                let ecdsaSignature = try? P256.Signing.ECDSASignature(rawRepresentation: raw)
+            guard signature.count == 64,
+                let ecdsaSignature = try? P256.Signing.ECDSASignature(rawRepresentation: signature)
             else {
                 return false
             }
             return key.isValidSignature(ecdsaSignature, for: digest)
         }
         if let key = P384.Signing.PublicKey(publicKey) {
-            guard let raw = rawSignature(signature, fieldSize: 48),
-                let ecdsaSignature = try? P384.Signing.ECDSASignature(rawRepresentation: raw)
+            guard signature.count == 96,
+                let ecdsaSignature = try? P384.Signing.ECDSASignature(rawRepresentation: signature)
             else {
                 return false
             }
             return key.isValidSignature(ecdsaSignature, for: digest)
         }
         if let key = P521.Signing.PublicKey(publicKey) {
-            guard let raw = rawSignature(signature, fieldSize: 66),
-                let ecdsaSignature = try? P521.Signing.ECDSASignature(rawRepresentation: raw)
+            guard signature.count == 132,
+                let ecdsaSignature = try? P521.Signing.ECDSASignature(rawRepresentation: signature)
             else {
                 return false
             }
             return key.isValidSignature(ecdsaSignature, for: digest)
         }
         return false
-    }
-
-    /// r || s with each half as an unsigned big-endian number padded to `fieldSize`, as identity-credential reads a
-    /// COSE signature. Nil when a half does not fit the curve.
-    private static func rawSignature(_ signature: [UInt8], fieldSize: Int) -> [UInt8]? {
-        let half = signature.count / 2
-        var raw: [UInt8] = []
-        for part in [signature[..<half], signature[half...]] {
-            let value = part.drop(while: { $0 == 0 })
-            guard value.count <= fieldSize else {
-                return nil
-            }
-            raw += [UInt8](repeating: 0, count: fieldSize - value.count) + value
-        }
-        return raw
     }
 
     /// The COSE_Sign1 `Sig_structure` bytes that the issuer signed.

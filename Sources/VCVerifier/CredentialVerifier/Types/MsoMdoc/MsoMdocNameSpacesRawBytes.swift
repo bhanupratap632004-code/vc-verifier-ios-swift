@@ -3,8 +3,8 @@
 ///
 /// Digests are computed over these bytes, so they must be the issuer's bytes, not a re-encoding of the decoded
 /// item. Detection order matches `MsoMdocParser`: documents (C), then issuerSigned (B), then
-/// top-level nameSpaces (A). Non-text keys are skipped, and a repeated key keeps its last value, as SwiftCBOR's
-/// decoder does.
+/// top-level nameSpaces (A). Non-text keys are skipped. A repeated key never gets here: `StrictCbor` rejects it
+/// when the credential is decoded.
 enum MsoMdocNameSpacesRawBytes {
     static func extract(_ credentialCbor: [UInt8]) throws -> [String: [[UInt8]]] {
         var scanner = CborByteScanner(credentialCbor)

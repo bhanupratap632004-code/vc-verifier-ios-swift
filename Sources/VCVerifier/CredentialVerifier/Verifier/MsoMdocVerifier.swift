@@ -19,6 +19,11 @@ struct MsoMdocVerifier {
         self.options = options
     }
 
+    /// The issuerAuth header labels this verifier reads: alg (1) and x5chain (33).
+    static var processedHeaderLabels: Set<CBOR> {
+        [.unsignedInt(MsoMdocConstants.coseAlgHeaderLabel), .unsignedInt(MsoMdocConstants.x5chainHeaderLabel)]
+    }
+
     /// Returns true when the credential verifies, otherwise throws a `SignatureVerificationException`,
     /// `LikelyTamperedException` or `ValidationException`. Any other failure is reported as an `UnknownException`,
     /// as in Kotlin.
@@ -37,7 +42,7 @@ struct MsoMdocVerifier {
             let issuerAuth = issuerSigned.issuerAuth
             let mso = credentialData.mso
 
-            try verifyProtectedHeaderAlg(issuerAuth)
+            try verifyCoseHeaders(issuerAuth)
             let dsCertificate = try verifyDsCertificate(credentialData.issuerCertificate)
             let dsPublicKey = try dsCertificateP256Key(dsCertificate)
             try verifySignedWithinDsCertificateValidity(mso, dsCertificate)
@@ -72,8 +77,9 @@ struct MsoMdocVerifier {
 
     // MARK: COSE protected header
 
-    /// The protected header must carry `alg`, and only ES256 is supported.
-    private func verifyProtectedHeaderAlg(_ issuerAuth: [CBOR]) throws {
+    /// The headers must pass `CoseHeaderValidator`, the protected header must carry `alg`, and only ES256 is
+    /// supported.
+    private func verifyCoseHeaders(_ issuerAuth: [CBOR]) throws {
         let malformed = ValidationException(
             errorMessage: CredentialValidatorConstants.errorMessageMalformedProtectedHeader,
             errorCode: CredentialValidatorConstants.errorCodeInvalidProtectedHeader
@@ -89,8 +95,21 @@ struct MsoMdocVerifier {
         guard !protectedHeaderBytes.isEmpty else {
             throw missingAlg
         }
-        guard let protectedHeader = (try? CBOR.decode(protectedHeaderBytes))?.mapValue else {
+        guard let protectedHeader = (try? StrictCbor.decode(protectedHeaderBytes))?.mapValue else {
             throw malformed
+        }
+        do {
+            // An unprotected header that is not a map is reported later, as a missing x5chain.
+            try CoseHeaderValidator.validate(
+                protectedHeader: protectedHeader,
+                unprotectedHeader: (issuerAuth.count > 1 ? issuerAuth[1].untagged.mapValue : nil) ?? [:],
+                processedLabels: Self.processedHeaderLabels
+            )
+        } catch let error as CoseHeaderValidator.InvalidHeader {
+            throw ValidationException(
+                errorMessage: "\(CredentialValidatorConstants.errorMessageInvalidCoseHeader): \(error.reason)",
+                errorCode: CredentialValidatorConstants.errorCodeInvalidProtectedHeader
+            )
         }
         guard let alg = protectedHeader[.unsignedInt(MsoMdocConstants.coseAlgHeaderLabel)] else {
             throw missingAlg
@@ -265,7 +284,7 @@ struct MsoMdocVerifier {
     /// matched by position. Guard that both parsers saw the same item: the raw slice must decode to a tag-24 bstr
     /// whose content equals the parsed item's content.
     private func requireSameItemAsParsed(_ rawItemBytes: [UInt8], parsedContent: [UInt8]) throws {
-        guard let decodedRaw = try? CBOR.decode(rawItemBytes), decodedRaw.encodedCborBytes == parsedContent else {
+        guard let decodedRaw = try? StrictCbor.decode(rawItemBytes), decodedRaw.encodedCborBytes == parsedContent else {
             throw LikelyTamperedException()
         }
     }

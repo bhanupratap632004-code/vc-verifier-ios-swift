@@ -62,7 +62,7 @@ private func decodeIssuerSignedItem(namespace: String, index: Int, item: CBOR) t
         errorMessage: CredentialValidatorConstants.errorMessageInvalidIssuerSignedItemContent,
         errorCode: CredentialValidatorConstants.errorCodeInvalidIssuerSignedItem
     )
-    guard let decodedItem = try? CBOR.decode(encoded), let decodedMap = decodedItem.mapValue else {
+    guard let decodedItem = try? StrictCbor.decode(encoded), let decodedMap = decodedItem.mapValue else {
         throw invalidContent
     }
     guard let elementIdentifier = decodedMap.getOrNull(MsoMdocConstants.elementIdentifier)?.stringValue,

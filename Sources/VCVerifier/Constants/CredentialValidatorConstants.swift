@@ -79,6 +79,7 @@ enum CredentialValidatorConstants {
     static let errorMessageMissingAlg = "alg is missing from the COSE protected header"
     static let errorCodeInvalidProtectedHeader = "\(errorCodeInvalid)PROTECTED_HEADER"
     static let errorMessageMalformedProtectedHeader = "COSE protected header is malformed"
+    static let errorMessageInvalidCoseHeader = "COSE header is invalid"
     static let errorCodeInvalidAlg = "\(errorCodeInvalid)ALG"
     static let errorMessageInvalidMsoAlg = "alg must be ES256 (-7)"
     static let errorMessageInvalidDsCertKeyForAlg = "DS certificate key must be an EC P-256 key for ES256"

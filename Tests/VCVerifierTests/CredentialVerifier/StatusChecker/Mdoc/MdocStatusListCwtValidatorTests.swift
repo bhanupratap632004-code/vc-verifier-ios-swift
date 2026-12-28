@@ -75,6 +75,33 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
         }
     }
 
+    func testInvalidCritOrALabelInBothHeadersIsMalformed() throws {
+        let valid = try Support.statusListCwt(bits: 1, values: [0])
+        let typ = CBOR.utf8String(MdocStatusConstants.statusListTyp)
+        let critKid: [CBOR: CBOR] = [1: .negativeInt(6), 16: typ, 2: [4], 4: .byteString([0x01])]
+        let typInBoth = try withCoseSign1(valid) {
+            var unprotectedHeader = $0[1].mapValue ?? [:]
+            unprotectedHeader[16] = typ
+            $0[1] = .map(unprotectedHeader)
+        }
+        let unknownCritical = try withCoseSign1(valid) { $0[0] = .byteString(CBOR.map(critKid).encode()) }
+        for cwt in [typInBoth, unknownCritical] {
+            assertStatusError(MdocStatusConstants.statusListMalformed) { try self.validate(cwt) }
+        }
+    }
+
+    func testRepeatedKeysAreMalformed() throws {
+        let valid = try Support.statusListCwt(bits: 1, values: [0])
+        // Protected header {1: -7, 1: -7}, and claims {2: "x", 2: "y"}.
+        let repeatedHeaderLabel = try withCoseSign1(valid) { $0[0] = .byteString([0xA2, 0x01, 0x26, 0x01, 0x26]) }
+        let repeatedClaim = try withCoseSign1(valid) {
+            $0[2] = .byteString([0xA2, 0x02, 0x61, 0x78, 0x02, 0x61, 0x79])
+        }
+        for cwt in [repeatedHeaderLabel, repeatedClaim] {
+            assertStatusError(MdocStatusConstants.statusListMalformed) { try self.validate(cwt) }
+        }
+    }
+
     func testUntaggedCwtIsMalformed() {
         assertStatusError(MdocStatusConstants.statusListMalformed) {
             try self.validate(try Support.signCwt(claims: [:], tag: 0))

@@ -37,6 +37,7 @@ struct MdocStatusListCwtValidator: Sendable {
     ) throws -> ValidatedStatusListCwt {
         let coseSign1 = try decodeCoseSign1(cwtBytes)
         let protectedHeader = try decodeProtectedHeader(coseSign1)
+        try requireValidHeaders(protectedHeader, unprotectedHeader: coseSign1[1])
         try requireTyp(protectedHeader)
         try requireAlg(protectedHeader)
         let claims = try decodeClaims(coseSign1)
@@ -135,6 +136,22 @@ struct MdocStatusListCwtValidator: Sendable {
             throw Self.malformed("COSE_Sign1 protected header must be a map")
         }
         return headerMap
+    }
+
+    private func requireValidHeaders(_ protectedHeader: [CBOR: CBOR], unprotectedHeader: CBOR) throws {
+        do {
+            try CoseHeaderValidator.validate(
+                protectedHeader: protectedHeader,
+                unprotectedHeader: unprotectedHeader.untagged.mapValue ?? [:],
+                processedLabels: [
+                    .unsignedInt(MdocStatusConstants.coseHeaderAlg),
+                    .unsignedInt(MdocStatusConstants.coseHeaderTyp),
+                    .unsignedInt(MdocStatusConstants.coseHeaderX5chain),
+                ]
+            )
+        } catch let error as CoseHeaderValidator.InvalidHeader {
+            throw Self.malformed("Status list CWT \(error.reason)")
+        }
     }
 
     private func requireTyp(_ protectedHeader: [CBOR: CBOR]) throws {
@@ -290,12 +307,12 @@ struct MdocStatusListCwtValidator: Sendable {
 
     // MARK: CBOR
 
-    /// Nesting is limited like the credential scanner, so hostile input fails as malformed instead of exhausting the
-    /// stack. Kotlin reports the same case as malformed from a `StackOverflowError`.
+    /// Deep nesting and duplicate map keys fail as malformed (see `StrictCbor`). Kotlin reports deep nesting as
+    /// malformed from a `StackOverflowError`.
     private func decodeCborItem(_ bytes: [UInt8], _ malformedMessage: String) throws -> CBOR {
         let item: CBOR?
         do {
-            item = try CBOR.decode(bytes, options: CBOROptions(maximumDepth: CborByteScanner.maxDepth))
+            item = try StrictCbor.decode(bytes)
         } catch {
             throw Self.malformed("\(malformedMessage): \(error)")
         }

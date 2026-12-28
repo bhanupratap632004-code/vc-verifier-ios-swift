@@ -43,6 +43,55 @@ final class MsoMdocParserTests: XCTestCase {
         XCTAssertEqual(parsed.credentialData.docType?.stringValue, Support.mdlDocType)
     }
 
+    func testAcceptsAnIssuerAuthTaggedAsCoseSign1() throws {
+        let issuerAuth = Support.buildIssuerAuth(mso: Support.buildMso())
+        let credential = Support.buildLatestCredential(issuerAuth: .tagged(CBOR.Tag(rawValue: 18), issuerAuth))
+
+        let parsed = try credentialParser.parse(credential: credential)
+
+        XCTAssertEqual(CBOR.array(parsed.credentialData.issuerSigned.issuerAuth), issuerAuth)
+        XCTAssertEqual(parsed.credentialData.docType?.stringValue, Support.mdlDocType)
+    }
+
+    func testRejectsMoreThanOneDocument() {
+        let document: CBOR = [
+            "docType": .utf8String(Support.mdlDocType),
+            "issuerSigned": ["issuerAuth": Support.buildIssuerAuth(mso: Support.buildMso()), "nameSpaces": [:]],
+        ]
+        let credential = Support.toBase64Url(CBOR.map(["documents": [document, document]]).encode())
+
+        assertUnknownException(message: "mDoc documents must contain exactly one document") {
+            _ = try credentialParser.parse(credential: credential)
+        }
+    }
+
+    func testRejectsARepeatedKeyInTheCredential() {
+        let issuerAuth = Support.buildIssuerAuth(mso: Support.buildMso())
+        // {"issuerAuth": ..., "nameSpaces": {}, "nameSpaces": {}}
+        var bytes: [UInt8] = [0xA3]
+        bytes += CBOR.utf8String("issuerAuth").encode() + issuerAuth.encode()
+        bytes += CBOR.utf8String("nameSpaces").encode() + [0xA0]
+        bytes += CBOR.utf8String("nameSpaces").encode() + [0xA0]
+
+        XCTAssertThrowsError(try credentialParser.parse(credential: Support.toBase64Url(bytes))) { error in
+            let message = (error as? UnknownException)?.message ?? ""
+            XCTAssertTrue(message.hasPrefix("Error on decoding CBOR encoded data"), message)
+        }
+    }
+
+    func testRejectsARepeatedKeyInTheMso() {
+        // The MSO {"version": "1.0", "version": "1.0"}, inside the tag-24 payload.
+        var msoBytes: [UInt8] = [0xA2]
+        msoBytes += CBOR.utf8String("version").encode() + CBOR.utf8String("1.0").encode()
+        msoBytes += CBOR.utf8String("version").encode() + CBOR.utf8String("1.0").encode()
+        let payload = CBOR.tagged(.encodedCBORDataItem, .byteString(msoBytes)).encode()
+        let issuerAuth: CBOR = [.byteString([]), [:], .byteString(payload), .byteString([0, 0, 0, 0])]
+
+        assertUnknownException(message: "Invalid Issuer Auth") {
+            _ = try credentialParser.parse(credential: Support.buildLatestCredential(issuerAuth: issuerAuth))
+        }
+    }
+
     func testDocTypeIsNilWhenAbsentFromMso() throws {
         let issuerAuth = Support.buildIssuerAuth(mso: Support.buildMso(docType: nil))
         let credential = Support.buildLatestCredential(issuerAuth: issuerAuth)

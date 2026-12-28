@@ -19,7 +19,8 @@ struct ParsedMsoMdoc {
 ///
 /// - Shape A (OpenID4VCI 1.0, `isLatest` true): `{issuerAuth, nameSpaces}`
 /// - Shape B (legacy): `{docType, issuerSigned: {issuerAuth, nameSpaces}}`
-/// - Shape C (legacy): `{documents: [{docType, issuerSigned: {issuerAuth, nameSpaces}}]}`, first document only
+/// - Shape C (legacy): `{documents: [{docType, issuerSigned: {issuerAuth, nameSpaces}}]}`, with exactly one
+///   document, since one verification result cannot speak for several
 ///
 /// The MSO must be `#6.24(bstr .cbor MobileSecurityObject)` in every shape.
 struct MsoMdocParser {
@@ -61,7 +62,7 @@ struct MsoMdocParser {
 
         let decoded: CBOR?
         do {
-            decoded = try CBOR.decode(credentialBytes)
+            decoded = try StrictCbor.decode(credentialBytes)
         } catch {
             throw UnknownException(message: "Error on decoding CBOR encoded data \(error)")
         }
@@ -103,7 +104,8 @@ struct MsoMdocParser {
     }
 
     private func getIssuerAuth(_ issuerSigned: [CBOR: CBOR]) throws -> [CBOR] {
-        guard let issuerAuth = issuerSigned.getOrNull(MsoMdocConstants.issuerAuth)?.arrayValue else {
+        // A COSE_Sign1 tag (18) around issuerAuth is accepted, as in Kotlin.
+        guard let issuerAuth = issuerSigned.getOrNull(MsoMdocConstants.issuerAuth)?.untagged.arrayValue else {
             throw UnknownException(message: "Invalid IssuerAuth structure in mDoc")
         }
         return issuerAuth
@@ -120,10 +122,14 @@ struct MsoMdocParser {
         _ decodedCredential: [CBOR: CBOR]
     ) throws -> (issuerAuth: [CBOR], namespaces: [CBOR: CBOR], isLatest: Bool) {
         if let documents = decodedCredential.getOrNull(MsoMdocConstants.documents) {
-            guard let document = documents.arrayValue?.first?.mapValue,
+            guard let documentList = documents.arrayValue,
+                let document = documentList.first?.mapValue,
                 let issuerSigned = document.getOrNull(MsoMdocConstants.issuerSigned)?.mapValue
             else {
                 throw UnknownException(message: "Invalid documents structure in mDoc")
+            }
+            guard documentList.count == 1 else {
+                throw UnknownException(message: "mDoc documents must contain exactly one document")
             }
             return (try getIssuerAuth(issuerSigned), try getNamespaces(issuerSigned), false)
         }
@@ -150,12 +156,12 @@ struct MsoMdocParser {
             errorMessage: "Invalid issuerAuth payload",
             errorCode: CredentialValidatorConstants.errorCodeInvalidMso
         )
-        guard issuerAuth.count > 2, let payloadBytes = issuerAuth[2].byteStringValue else {
+        guard issuerAuth.count > 2, let payloadBytes = issuerAuth[2].untagged.byteStringValue else {
             throw invalidPayload
         }
         let payload: CBOR?
         do {
-            payload = try CBOR.decode(payloadBytes)
+            payload = try StrictCbor.decode(payloadBytes)
         } catch {
             throw invalidPayload
         }
@@ -173,10 +179,10 @@ struct MsoMdocParser {
     /// The MobileSecurityObject map inside the tag-24 payload. Call after `validateMsoPayload`.
     private func extractMso(_ issuerAuth: [CBOR]) throws -> [CBOR: CBOR] {
         guard issuerAuth.count > 2,
-            let payloadBytes = issuerAuth[2].byteStringValue,
-            let payload = try? CBOR.decode(payloadBytes),
+            let payloadBytes = issuerAuth[2].untagged.byteStringValue,
+            let payload = try? StrictCbor.decode(payloadBytes),
             let msoBytes = payload.encodedCborBytes,
-            let mso = try? CBOR.decode(msoBytes),
+            let mso = try? StrictCbor.decode(msoBytes),
             let msoMap = mso.mapValue
         else {
             throw UnknownException(message: "Invalid Issuer Auth")

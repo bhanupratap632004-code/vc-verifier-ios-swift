@@ -84,21 +84,26 @@ final class CoseSignatureVerifierTests: XCTestCase {
         }
     }
 
-    func testCertificateKeyAcceptsSignatureHalvesWithLeadingZeros() throws {
+    func testCertificateKeyRejectsASignatureThatIsNotTheFixedWidthForTheCurve() throws {
         let signed = try coseSign1(protectedHeader: protectedHeader) {
             try self.key.signature(for: $0).rawRepresentation
         }
         let raw = try XCTUnwrap(signed[3].byteStringValue)
-        var halves: [UInt8] = [0x00]
-        halves += raw.prefix(32)
-        halves.append(0x00)
-        halves += raw.suffix(32)
-        var padded = signed
-        padded[3] = .byteString(halves)
-
-        XCTAssertNoThrow(
-            try CoseSignatureVerifier().verify(coseSign1: padded, publicKey: Certificate.PublicKey(key.publicKey))
-        )
+        // Each half padded with a leading zero (66 bytes), and one byte short (63 bytes).
+        var padded: [UInt8] = [0x00]
+        padded += raw.prefix(32)
+        padded.append(0x00)
+        padded += raw.suffix(32)
+        for signature in [padded, Array(raw.dropFirst())] {
+            var changed = signed
+            changed[3] = .byteString(signature)
+            XCTAssertThrowsError(
+                try CoseSignatureVerifier().verify(coseSign1: changed, publicKey: Certificate.PublicKey(key.publicKey)),
+                "\(signature.count) bytes"
+            ) {
+                XCTAssertTrue($0 is SignatureVerificationException)
+            }
+        }
     }
 
     func testCertificateKeyRejectsAnotherKeyAnUnsupportedOrMissingAlgAndACorruptSignature() throws {
