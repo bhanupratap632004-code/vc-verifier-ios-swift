@@ -6,7 +6,7 @@ public struct VerificationResult: Sendable, Equatable {
     public let verificationMessage: String
     public let verificationErrorCode: String
 
-    public init(verificationStatus: Bool, verificationMessage: String = "", verificationErrorCode: String) {
+    init(verificationStatus: Bool, verificationMessage: String = "", verificationErrorCode: String) {
         self.verificationStatus = verificationStatus
         self.verificationMessage = verificationMessage
         self.verificationErrorCode = verificationErrorCode
@@ -28,11 +28,6 @@ struct ValidationStatus: Sendable, Equatable {
 public struct CredentialStatusResult: Sendable, Equatable {
     public let isValid: Bool
     public let error: StatusCheckException?
-
-    public init(isValid: Bool, error: StatusCheckException?) {
-        self.isValid = isValid
-        self.error = error
-    }
 }
 
 /// The verification result together with the credential status per purpose. Mirrors the Kotlin
@@ -42,11 +37,6 @@ public struct CredentialStatusResult: Sendable, Equatable {
 public struct CredentialVerificationSummary: Sendable, Equatable {
     public let verificationResult: VerificationResult
     public let credentialStatus: [String: CredentialStatusResult]
-
-    public init(verificationResult: VerificationResult, credentialStatus: [String: CredentialStatusResult]) {
-        self.verificationResult = verificationResult
-        self.credentialStatus = credentialStatus
-    }
 }
 
 /// The status value read from an `mso_mdoc` Token Status List. Mirrors the Kotlin `MdocCredentialStatus`.

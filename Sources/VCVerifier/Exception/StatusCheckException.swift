@@ -5,7 +5,7 @@ public struct StatusCheckException: Error, Sendable, Equatable, LocalizedError {
     public let errorMessage: String
     public let errorCode: StatusCheckErrorCode
 
-    public init(errorMessage: String, errorCode: StatusCheckErrorCode) {
+    init(errorMessage: String, errorCode: StatusCheckErrorCode) {
         self.errorMessage = errorMessage
         self.errorCode = errorCode
     }

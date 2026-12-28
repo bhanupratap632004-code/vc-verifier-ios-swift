@@ -5,7 +5,7 @@ public enum CredentialFormat: String, Sendable, CaseIterable {
     case msoMdoc = "mso_mdoc"
 
     /// Returns the format for its wire value (for example `"mso_mdoc"`), or nil when it is not supported.
-    public static func fromValue(_ value: String) -> CredentialFormat? {
+    static func fromValue(_ value: String) -> CredentialFormat? {
         CredentialFormat(rawValue: value)
     }
 }
