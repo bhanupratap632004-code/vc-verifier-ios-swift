@@ -21,15 +21,11 @@ struct MsoMdocValidator {
     /// `validate(credential:)` for a credential already parsed. A parse failure is reported as it would be there.
     func validate(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
-            // The credential shape (A/B/C) only decides where IssuerSigned is found;
-            // every MSO check below applies to all shapes.
             let credentialData = try parseResult.get().credentialData
             let mso = credentialData.mso
 
             try validateMsoStructure(mso)
             let isExpired = try validateValidityInfo(mso)
-            // docType-specific checks (for example mDL) run before the soft-expiry result, so an expired
-            // credential still gets them.
             if let docTypeValidator = MdocDocTypes.validatorFor(mso) {
                 try docTypeValidator.validate(
                     items: try decodeIssuerSignedItems(credentialData.issuerSigned.namespaces),
@@ -106,7 +102,6 @@ struct MsoMdocValidator {
                 errorCode: CredentialValidatorConstants.errorCodeInvalidMso
             )
         }
-        // Layout is valid here, so every key is a uint inside a map.
         let digestIdInRange = namespaces.values.allSatisfy { digestIds in
             (digestIds.mapValue ?? [:]).keys.allSatisfy {
                 ($0.unsignedIntValue ?? .max) < MsoMdocConstants.digestIdMaxExclusive
@@ -125,7 +120,6 @@ struct MsoMdocValidator {
     /// checks; every other problem throws here.
     private func validateValidityInfo(_ mso: [CBOR: CBOR]) throws -> Bool {
         let validityInfo = mso.getOrNull(MsoMdocConstants.validityInfo)?.mapValue ?? [:]
-        // signed, validFrom and validUntil are mandatory in every MSO, whatever the credential shape.
         guard let validFrom = validityInfo.getOrNull(CredentialValidatorConstants.validFrom),
             let validUntil = validityInfo.getOrNull(CredentialValidatorConstants.validUntil),
             let signed = validityInfo.getOrNull(MsoMdocConstants.signed)
@@ -211,7 +205,6 @@ struct MsoMdocValidator {
             )
         }
 
-        // Expired only once validUntil is more than the tolerance in the past.
         return MdocClock.isBeforeNow(validUntilDate, now: now)
     }
 

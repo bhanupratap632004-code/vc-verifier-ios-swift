@@ -88,7 +88,6 @@ struct MdlValidator: MdocDocTypeValidator {
     func validate(items: [DecodedIssuerSignedItem], mso: [CBOR: CBOR], checkElementTypes: Bool) throws {
         let mdlItems = items.filter { $0.namespace == MdlConstants.mdlNamespace }
 
-        // mandatory elements
         if Self.isMdlNamespaceFullyDisclosed(mdlItems, mso: mso, emptyMeansFull: true) {
             let received = Set(mdlItems.map(\.elementIdentifier))
             if !Self.mandatoryElements.isSubset(of: received) {
@@ -102,7 +101,6 @@ struct MdlValidator: MdocDocTypeValidator {
         let records = Self.records(of: mdlItems)
         for (identifier, value) in records {
             if identifier == "driving_privileges" {
-                // driving_privileges structure
                 try validateDrivingPrivileges(value)
             } else if Self.latin1TextElements.contains(identifier) {
                 // Latin-1 text; a non-text value is a type error, reported only when types are checked.
@@ -110,12 +108,10 @@ struct MdlValidator: MdocDocTypeValidator {
                     try requireLatin1Text(identifier, value)
                 }
             } else if checkElementTypes {
-                // element types
                 try validateElementType(identifier, value)
             }
         }
 
-        // age consistency
         try validateAgeConsistency(records, mso: mso)
         try validateIssueDate(mso: mso, items: mdlItems)
     }
@@ -316,7 +312,6 @@ struct MdlValidator: MdocDocTypeValidator {
 
         for (identifier, item) in records {
             guard let threshold = Self.ageOverThreshold(identifier),
-                // not a boolean: a type error, reported only in strict mode
                 let isOver = Self.booleanValue(item)
             else {
                 continue

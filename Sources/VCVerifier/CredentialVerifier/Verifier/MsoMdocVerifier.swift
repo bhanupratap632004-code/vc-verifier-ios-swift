@@ -34,8 +34,6 @@ struct MsoMdocVerifier {
     /// `verify(credential:)` for a credential already parsed. A parse failure is reported as it would be there.
     func verify(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
-            // The credential shape only decides where IssuerSigned is found; every check runs the same way for
-            // shapes A, B and C.
             let parsed = try MsoMdocParser().withEncodedNameSpaceItems(try parseResult.get())
             let credentialData = parsed.credentialData
             let issuerSigned = credentialData.issuerSigned
@@ -53,7 +51,6 @@ struct MsoMdocVerifier {
                 mso: mso
             )
             try verifyDocType(parsed.decodedCredential, mso: mso, isLatest: parsed.isLatest)
-            // docType-specific checks (for example mDL), after the signature and digests.
             if let docTypeVerifier = MdocDocTypes.verifierFor(mso) {
                 try docTypeVerifier.verify(
                     items: decodedItems,
@@ -206,7 +203,6 @@ struct MsoMdocVerifier {
         guard let digestsByNamespace = mso.getOrNull(MsoMdocConstants.valueDigests)?.untagged.mapValue else {
             throw invalidStructure
         }
-        // Also rejects non-text namespace keys.
         let decodedItems = try decodeIssuerSignedItems(issuerSignedNamespaces)
         let itemsByNamespace = Dictionary(grouping: decodedItems, by: \.namespace)
 
@@ -232,7 +228,6 @@ struct MsoMdocVerifier {
             var digestIds: Set<UInt64> = []
             var elementIdentifiers: Set<String> = []
             for item in namespaceItems {
-                // Hash IssuerSignedItemBytes exactly as received (full tag-24 wrapper bytes).
                 let issuerSignedItemBytes = encodedItems[item.index]
                 try requireSameItemAsParsed(issuerSignedItemBytes, parsedContent: item.encoded)
                 let digest = Self.digest(issuerSignedItemBytes, algorithm: digestAlgorithm)

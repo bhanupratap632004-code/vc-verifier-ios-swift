@@ -84,7 +84,6 @@ struct MdocStatusListChecker: Sendable {
         } catch let exception as MdocStatusCheckException {
             return MdocStatusResults.failure(errorCode: exception.errorCode, errorMessage: exception.message)
         } catch {
-            // The validator and bit reader report every failure as MdocStatusCheckException; this is a safety net.
             return MdocStatusResults.failure(
                 errorCode: MdocStatusConstants.statusListMalformed,
                 errorMessage: errorMessage(of: error)
