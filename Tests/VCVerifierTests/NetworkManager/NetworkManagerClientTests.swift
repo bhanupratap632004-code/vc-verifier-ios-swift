@@ -95,6 +95,17 @@ final class NetworkManagerClientTests: XCTestCase {
         XCTAssertTrue(StubURLProtocol.requests.isEmpty)
     }
 
+    func testNonHttpsUrlIsRejectedBeforeAnyRequest() async {
+        StubURLProtocol.handler = { _ in .http(statusCode: 200, body: [0x01]) }
+
+        for url in ["http://example.com/status", "ftp://example.com/status"] {
+            await assertRequestFailed(containing: "Only https URLs are allowed") {
+                _ = try await self.client.sendHTTPRequestForBytes(url: url, method: .get)
+            }
+        }
+        XCTAssertTrue(StubURLProtocol.requests.isEmpty)
+    }
+
     func testTimeoutIsReportedAsNetworkRequestTimeout() async {
         StubURLProtocol.handler = { _ in .failure(.timedOut) }
 

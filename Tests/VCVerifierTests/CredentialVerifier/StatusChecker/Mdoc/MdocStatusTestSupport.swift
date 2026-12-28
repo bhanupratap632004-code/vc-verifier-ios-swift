@@ -65,7 +65,13 @@ enum MdocStatusTestSupport {
     /// The mDoc issuer: a self-signed certificate, like the Kotlin `keyMaterial`.
     static let issuer: KeyMaterial = try! makeKeyMaterial(subject: "mDoc Status List Test", issuedBy: nil)
 
-    static func makeKeyMaterial(subject: String, issuedBy issuer: KeyMaterial?) throws -> KeyMaterial {
+    static func makeKeyMaterial(
+        subject: String,
+        issuedBy issuer: KeyMaterial?,
+        notValidBefore: Date = Date(timeIntervalSince1970: 1_546_300_800),  // 2019-01-01
+        notValidAfter: Date = Date(timeIntervalSince1970: 4_070_908_800),  // 2099-01-01
+        extensions: Certificate.Extensions = Certificate.Extensions()
+    ) throws -> KeyMaterial {
         let key = P256.Signing.PrivateKey()
         let subjectName = DistinguishedName([
             RelativeDistinguishedName(.init(type: .RDNAttributeType.commonName, utf8String: subject))
@@ -74,12 +80,12 @@ enum MdocStatusTestSupport {
             version: .v3,
             serialNumber: Certificate.SerialNumber(),
             publicKey: Certificate.PublicKey(key.publicKey),
-            notValidBefore: Date(timeIntervalSince1970: 1_546_300_800),  // 2019-01-01
-            notValidAfter: Date(timeIntervalSince1970: 4_070_908_800),  // 2099-01-01
+            notValidBefore: notValidBefore,
+            notValidAfter: notValidAfter,
             issuer: issuer?.certificate.subject ?? subjectName,
             subject: subjectName,
             signatureAlgorithm: .ecdsaWithSHA256,
-            extensions: Certificate.Extensions(),
+            extensions: extensions,
             issuerPrivateKey: Certificate.PrivateKey(issuer?.key ?? key)
         )
         let secCertificate = try SecCertificate.makeWithCertificate(certificate)
@@ -88,6 +94,15 @@ enum MdocStatusTestSupport {
             certificate: certificate,
             certificateDer: [UInt8](SecCertificateCopyData(secCertificate) as Data)
         )
+    }
+
+    /// A CA certificate's extensions: critical basicConstraints CA, and KeyUsage keyCertSign.
+    static func caExtensions() throws -> Certificate.Extensions {
+        var extensions = Certificate.Extensions()
+        let basicConstraints = Critical(BasicConstraints.isCertificateAuthority(maxPathLength: nil))
+        try extensions.append(basicConstraints.makeCertificateExtension())
+        try extensions.append(Critical(KeyUsage(keyCertSign: true)).makeCertificateExtension())
+        return extensions
     }
 
     /// A signed status list CWT holding `values` from index 0. Mirrors the Kotlin `statusListCwt`.

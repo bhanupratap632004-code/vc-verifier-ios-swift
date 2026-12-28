@@ -153,11 +153,11 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
     }
 
     func testNbfInTheFutureIsNotActive() {
-        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: 1_000) })
+        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: 1_700_000_000) })
 
         assertStatusError(MdocStatusConstants.statusListNotActive) {
             try validatorAtNow.validate(
-                cwtBytes: try Support.statusListCwt(bits: 1, values: [0], nbf: 2_000, exp: 3_000),
+                cwtBytes: try Support.statusListCwt(bits: 1, values: [0], nbf: 1_700_000_100, exp: 1_800_000_000),
                 expectedUri: Support.statusUri,
                 issuerCertificate: self.issuerCertificate
             )
@@ -165,10 +165,10 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
     }
 
     func testNbfEqualToNowIsValid() throws {
-        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: 2_000) })
+        let validatorAtNow = MdocStatusListCwtValidator(currentTime: { Date(timeIntervalSince1970: 1_700_000_100) })
 
         let validated = try validatorAtNow.validate(
-            cwtBytes: try Support.statusListCwt(bits: 1, values: [0], nbf: 2_000, exp: 3_000),
+            cwtBytes: try Support.statusListCwt(bits: 1, values: [0], nbf: 1_700_000_100, exp: 1_800_000_000),
             expectedUri: Support.statusUri,
             issuerCertificate: issuerCertificate
         )
@@ -262,7 +262,11 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
     }
 
     func testCwtSignerChainingThroughX5chainToTheMdocIssuerIsAuthorized() throws {
-        let intermediate = try Support.makeKeyMaterial(subject: "Status CA", issuedBy: Support.issuer)
+        let intermediate = try Support.makeKeyMaterial(
+            subject: "Status CA",
+            issuedBy: Support.issuer,
+            extensions: try Support.caExtensions()
+        )
         let statusSigner = try Support.makeKeyMaterial(subject: "mDoc Status Signer", issuedBy: intermediate)
 
         let cwt = try Support.statusListCwt(
@@ -289,6 +293,85 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
                     keyMaterial: statusSigner
                 )
             )
+        }
+    }
+
+    func testExpiredOrNotYetValidSignerCertificateIsUntrusted() throws {
+        let expired = try Support.makeKeyMaterial(
+            subject: "Expired Status Signer",
+            issuedBy: Support.issuer,
+            notValidAfter: Date(timeIntervalSince1970: 1_577_836_800)  // 2020-01-01
+        )
+        let notYetValid = try Support.makeKeyMaterial(
+            subject: "Future Status Signer",
+            issuedBy: Support.issuer,
+            notValidBefore: Date(timeIntervalSince1970: 3_786_912_000)  // 2090-01-01
+        )
+        for signer in [expired, notYetValid] {
+            assertStatusError(MdocStatusConstants.statusListUntrustedIssuer) {
+                try self.validate(try Support.statusListCwt(bits: 1, values: [0], keyMaterial: signer))
+            }
+        }
+    }
+
+    func testSignerCertificateWithoutDigitalSignatureKeyUsageIsUntrusted() throws {
+        var extensions = Certificate.Extensions()
+        try extensions.append(Critical(KeyUsage(keyCertSign: true)).makeCertificateExtension())
+        let signer = try Support.makeKeyMaterial(
+            subject: "mDoc Status Signer",
+            issuedBy: Support.issuer,
+            extensions: extensions
+        )
+
+        assertStatusError(MdocStatusConstants.statusListUntrustedIssuer) {
+            try self.validate(try Support.statusListCwt(bits: 1, values: [0], keyMaterial: signer))
+        }
+    }
+
+    func testSignerCertificateWithAnUnknownCriticalExtensionIsUntrusted() throws {
+        var extensions = Certificate.Extensions()
+        try extensions.append(Certificate.Extension(oid: [1, 2, 3, 4, 5], critical: true, value: [0x05, 0x00]))
+        let signer = try Support.makeKeyMaterial(
+            subject: "mDoc Status Signer",
+            issuedBy: Support.issuer,
+            extensions: extensions
+        )
+
+        assertStatusError(MdocStatusConstants.statusListUntrustedIssuer) {
+            try self.validate(try Support.statusListCwt(bits: 1, values: [0], keyMaterial: signer))
+        }
+    }
+
+    func testSignerCertificateWithCriticalDigitalSignatureKeyUsageIsAuthorized() throws {
+        var extensions = Certificate.Extensions()
+        try extensions.append(Critical(KeyUsage(digitalSignature: true)).makeCertificateExtension())
+        let signer = try Support.makeKeyMaterial(
+            subject: "mDoc Status Signer",
+            issuedBy: Support.issuer,
+            extensions: extensions
+        )
+
+        XCTAssertEqual(try validate(try Support.statusListCwt(bits: 1, values: [0], keyMaterial: signer)).bits, 1)
+    }
+
+    func testX5chainCertificateThatIsNotAValidCaIsUntrusted() throws {
+        let notCa = try Support.makeKeyMaterial(subject: "Not a CA", issuedBy: Support.issuer)
+        let expiredCa = try Support.makeKeyMaterial(
+            subject: "Expired Status CA",
+            issuedBy: Support.issuer,
+            notValidAfter: Date(timeIntervalSince1970: 1_577_836_800),  // 2020-01-01
+            extensions: try Support.caExtensions()
+        )
+        for intermediate in [notCa, expiredCa] {
+            let statusSigner = try Support.makeKeyMaterial(subject: "mDoc Status Signer", issuedBy: intermediate)
+            let cwt = try Support.statusListCwt(
+                bits: 1,
+                values: [0],
+                x5chain: [statusSigner.certificateDer, intermediate.certificateDer],
+                keyMaterial: statusSigner
+            )
+            let name = intermediate.certificate.subject.description
+            assertStatusError(MdocStatusConstants.statusListUntrustedIssuer, name) { try self.validate(cwt) }
         }
     }
 

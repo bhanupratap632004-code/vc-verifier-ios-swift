@@ -108,7 +108,7 @@ final class MdocStatusBitReaderTests: XCTestCase {
         }
     }
 
-    func testInflateStopsAtMaxOutputBytesAndDoesNotRetainTheFullStream() throws {
+    func testInflateReturnsOnlyMaxOutputBytesOfTheStream() throws {
         // zlib.compress(b"\xff" * 100, 9)
         let compressed: [UInt8] = [0x78, 0xDA, 0xFB, 0xFF, 0x9F, 0xF6, 0x00, 0x00, 0xA7, 0xC7, 0x63, 0x9D]
 
@@ -125,12 +125,37 @@ final class MdocStatusBitReaderTests: XCTestCase {
         XCTAssertEqual(try reader.inflate(Support.zlibStored(list), maxOutputBytes: 1_500), Array(list.prefix(1_500)))
     }
 
-    func testIndexZeroDoesNotRequireInflatingTheEntireList() throws {
+    func testListThatInflatesPastMaxInflatedBytesFailsDecompression() {
         // zlib.compress(bytes(64), 9)
         let compressed: [UInt8] = [0x78, 0xDA, 0x63, 0x60, 0xA0, 0x0C, 0x00, 0x00, 0x00, 0x40, 0x00, 0x01]
         let limitedReader = MdocStatusBitReader(maxInflatedBytes: 16)
 
-        XCTAssertEqual(try limitedReader.readStatus(compressedLst: compressed, bitSize: 1, idx: 0), .valid)
+        assertStatusError(MdocStatusConstants.statusListDecompressionFailed) {
+            try limitedReader.readStatus(compressedLst: compressed, bitSize: 1, idx: 0)
+        }
+    }
+
+    func testWrongOrMissingAdler32ChecksumFailsDecompression() {
+        let valid = Support.zlibStored([0x00, 0x01])
+        var wrongChecksum = valid
+        wrongChecksum[wrongChecksum.count - 1] ^= 0x01
+        let missingChecksum = Array(valid.dropLast(4))
+        let trailingByte = valid + [0x00]
+        for lst in [wrongChecksum, missingChecksum, trailingByte] {
+            assertStatusError(MdocStatusConstants.statusListDecompressionFailed, "\(lst)") {
+                try self.reader.readStatus(compressedLst: lst, bitSize: 1, idx: 0)
+            }
+        }
+    }
+
+    func testChecksumIsCheckedEvenWhenTheIndexIsInTheFirstByte() {
+        // zlib.compress(b"\xff" * 100, 9), with the last checksum byte changed.
+        var compressed: [UInt8] = [0x78, 0xDA, 0xFB, 0xFF, 0x9F, 0xF6, 0x00, 0x00, 0xA7, 0xC7, 0x63, 0x9D]
+        compressed[compressed.count - 1] ^= 0x01
+
+        assertStatusError(MdocStatusConstants.statusListDecompressionFailed) {
+            try self.reader.inflate(compressed, maxOutputBytes: 1)
+        }
     }
 
     func testIndexThatWouldRequireMoreThanMaxInflatedBytesIsOutOfBounds() {

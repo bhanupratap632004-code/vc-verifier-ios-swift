@@ -12,7 +12,8 @@ struct ValidatedStatusListCwt: Sendable, Equatable {
 /// Validates a Token Status List CWT (tagged COSE_Sign1). Mirrors the Kotlin `MdocStatusListCwtValidator`.
 ///
 /// Certificates in the CWT `x5chain` are untrusted input (RFC 9360). The signer is authorized only against the
-/// verified mDoc issuer certificate, then the COSE signature is checked with that already-authorized key.
+/// verified mDoc issuer certificate, and the signer and any x5chain certificate in between are checked for validity,
+/// KeyUsage, basicConstraints and critical extensions. Then the COSE signature is checked with that key.
 ///
 /// Claims are checked in the Kotlin order, so a CWT with several problems reports the same error code on both
 /// platforms. Integer claims are read as Kotlin's `BigInteger.toLong()` does (values above `Int64.max` wrap).
@@ -256,34 +257,101 @@ struct MdocStatusListCwtValidator: Sendable {
         _ cwtChain: [Certificate],
         _ issuerCertificate: Certificate
     ) throws {
-        guard isIssuerBound(cwtSigner, cwtChain, issuerCertificate) else {
-            throw MdocStatusCheckException(
-                errorCode: MdocStatusConstants.statusListUntrustedIssuer,
-                message: "Status list CWT signer is not bound to the mDoc issuer"
-            )
+        try requireValidSignerCertificate(cwtSigner)
+        guard let intermediates = issuerBoundPath(cwtSigner, cwtChain, issuerCertificate) else {
+            throw Self.untrusted("Status list CWT signer is not bound to the mDoc issuer")
+        }
+        for intermediate in intermediates {
+            try requireValidIntermediateCertificate(intermediate)
         }
     }
 
-    /// The signer is the issuer key, is signed by the issuer, or chains through `x5chain` to a certificate that is.
-    private func isIssuerBound(
+    /// The x5chain certificates that link the signer to the issuer, or nil when the signer is not bound to it.
+    ///
+    /// The signer is bound when it is the issuer key, is signed by the issuer, or chains through `x5chain` to a
+    /// certificate that is. The returned certificates are the ones in between, which must be CA certificates.
+    private func issuerBoundPath(
         _ cwtSigner: Certificate,
         _ cwtChain: [Certificate],
         _ issuerCertificate: Certificate
-    ) -> Bool {
+    ) -> [Certificate]? {
         if isSameSigner(cwtSigner, issuerCertificate) || isSigned(cwtSigner, by: issuerCertificate) {
-            return true
+            return []
         }
         var current = cwtSigner
+        var path: [Certificate] = []
         for chainCertificate in cwtChain.dropFirst() {
             guard isSigned(current, by: chainCertificate) else {
-                return false
+                return nil
             }
-            if isSameSigner(chainCertificate, issuerCertificate) || isSigned(chainCertificate, by: issuerCertificate) {
-                return true
+            if isSameSigner(chainCertificate, issuerCertificate) {
+                return path
+            }
+            path.append(chainCertificate)
+            if isSigned(chainCertificate, by: issuerCertificate) {
+                return path
             }
             current = chainCertificate
         }
-        return false
+        return nil
+    }
+
+    /// The signer must be within its validity, allowed to sign (KeyUsage digitalSignature when KeyUsage is present),
+    /// and carry no critical extension this verifier does not process.
+    ///
+    /// A status signing EKU is not required yet: the issuer trust model for status signers is still being decided,
+    /// and requiring it now would reject status lists signed with the document signer key.
+    private func requireValidSignerCertificate(_ certificate: Certificate) throws {
+        try requireWithinValidity(certificate, "Status list signer certificate")
+        try requireOnlyProcessedCriticalExtensions(certificate, "Status list signer certificate")
+        if certificate.extensions[oid: .X509ExtensionID.keyUsage] != nil {
+            guard (try? certificate.extensions.keyUsage)?.digitalSignature == true else {
+                throw Self.untrusted("Status list signer certificate KeyUsage does not allow digitalSignature")
+            }
+        }
+    }
+
+    /// A certificate between the signer and the issuer must be within its validity, a CA (basicConstraints), allowed
+    /// to sign certificates (KeyUsage keyCertSign when KeyUsage is present), and carry no unprocessed critical
+    /// extension.
+    private func requireValidIntermediateCertificate(_ certificate: Certificate) throws {
+        try requireWithinValidity(certificate, "Status list x5chain certificate")
+        try requireOnlyProcessedCriticalExtensions(certificate, "Status list x5chain certificate")
+        guard case .some(.isCertificateAuthority(_)) = try? certificate.extensions.basicConstraints else {
+            throw Self.untrusted("Status list x5chain certificate is not a CA certificate")
+        }
+        if certificate.extensions[oid: .X509ExtensionID.keyUsage] != nil {
+            guard (try? certificate.extensions.keyUsage)?.keyCertSign == true else {
+                throw Self.untrusted("Status list x5chain certificate KeyUsage does not allow keyCertSign")
+            }
+        }
+    }
+
+    /// Compared with the same clock-skew tolerance as the DS certificate.
+    private func requireWithinValidity(_ certificate: Certificate, _ name: String) throws {
+        let now = currentTime()
+        if MdocClock.isAfterNow(certificate.notValidBefore, now: now)
+            || MdocClock.isBeforeNow(certificate.notValidAfter, now: now)
+        {
+            throw Self.untrusted("\(name) is expired or not yet valid")
+        }
+    }
+
+    /// RFC 5280 §4.2: a certificate with a critical extension that is not processed must be rejected.
+    private func requireOnlyProcessedCriticalExtensions(_ certificate: Certificate, _ name: String) throws {
+        for certificateExtension in certificate.extensions where certificateExtension.critical {
+            let oid = certificateExtension.oid
+            if oid == .X509ExtensionID.basicConstraints || oid == .X509ExtensionID.keyUsage {
+                continue
+            }
+            if oid == .X509ExtensionID.extendedKeyUsage || oid == .X509ExtensionID.subjectAlternativeName {
+                continue
+            }
+            if oid == .X509ExtensionID.subjectKeyIdentifier || oid == .X509ExtensionID.authorityKeyIdentifier {
+                continue
+            }
+            throw Self.untrusted("\(name) has an unsupported critical extension \(oid)")
+        }
     }
 
     private func isSameSigner(_ statusListCertificate: Certificate, _ issuerCertificate: Certificate) -> Bool {
@@ -324,5 +392,9 @@ struct MdocStatusListCwtValidator: Sendable {
 
     private static func malformed(_ message: String) -> MdocStatusCheckException {
         MdocStatusCheckException(errorCode: MdocStatusConstants.statusListMalformed, message: message)
+    }
+
+    private static func untrusted(_ message: String) -> MdocStatusCheckException {
+        MdocStatusCheckException(errorCode: MdocStatusConstants.statusListUntrustedIssuer, message: message)
     }
 }

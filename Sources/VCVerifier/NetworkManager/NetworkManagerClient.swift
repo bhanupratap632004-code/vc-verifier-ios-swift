@@ -61,6 +61,10 @@ final class NetworkManagerClient: Sendable {
         guard let requestUrl = URL(string: url), requestUrl.scheme != nil, requestUrl.host != nil else {
             throw NetworkRequestError("Invalid URL \(url)")
         }
+        // The URL comes from the credential, so plain http is refused here and not left to the app's ATS settings.
+        guard requestUrl.scheme?.lowercased() == "https" else {
+            throw NetworkRequestError("Only https URLs are allowed: \(url)")
+        }
         var request = URLRequest(url: requestUrl)
         request.httpMethod = method.rawValue
         for (name, value) in headers ?? [:] {
