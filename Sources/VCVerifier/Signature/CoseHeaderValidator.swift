@@ -1,12 +1,5 @@
 import SwiftCBOR
 
-/// Header checks shared by issuerAuth and the status list CWT (RFC 9052 §3).
-///
-/// - A label may not be in both the protected and the unprotected header.
-/// - `crit` must be in the protected header, be a non-empty array of labels, and name only labels that the caller
-///   processes and that are in the protected header. An unknown critical label is never ignored.
-///
-/// A label repeated inside one header is rejected when that header is decoded (`StrictCbor`).
 enum CoseHeaderValidator {
     static let critLabel: UInt64 = 2
 

@@ -4,15 +4,12 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the signature, DS certificate, digest and docType cases of the Kotlin `MsoMdocVerifierTest`.
 final class MsoMdocVerifierTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
     private typealias Signer = MsoMdocTestSigner
 
     private let day: TimeInterval = 86_400
-    /// Inside the fixtures' DS certificate (2024-01-01 to 2036-01-01) and after their `signed` dates.
     private let fixtureNow = Date(timeIntervalSince1970: 1_796_083_200)  // 2026-12-01T00:00:00Z
-    /// "Now" for the generated credentials.
     private let now = Date(timeIntervalSince1970: 1_780_000_000)
 
     // MARK: Valid credentials
@@ -612,7 +609,6 @@ final class MsoMdocVerifierTests: XCTestCase {
         return Signer.credential(issuerAuth: issuerAuth, namespaces: .map(namespaceMap))
     }
 
-    /// A fixture, decoded, changed by `change`, and encoded again.
     private func modifiedFixture(_ name: String, _ change: (inout [CBOR: CBOR]) throws -> Void) throws -> String {
         let bytes = try Base64Decoder().decodeFromBase64Url(try Support.fixture(name))
         var credential = try XCTUnwrap(try CBOR.decode([UInt8](bytes))?.mapValue)
@@ -620,7 +616,6 @@ final class MsoMdocVerifierTests: XCTestCase {
         return Support.toBase64Url(CBOR.map(credential).encode())
     }
 
-    /// `bytes` with the single occurrence of `old` replaced by `new`.
     private func replacing(_ old: [UInt8], with new: [UInt8], in bytes: [UInt8]) throws -> [UInt8] {
         let starts = (0...(bytes.count - old.count)).filter { bytes[$0..<($0 + old.count)].elementsEqual(old) }
         XCTAssertEqual(starts.count, 1)
@@ -628,7 +623,6 @@ final class MsoMdocVerifierTests: XCTestCase {
         return Array(bytes[..<start]) + new + Array(bytes[(start + old.count)...])
     }
 
-    /// The valid shape A fixture, decoded, with its issuerAuth changed by `change`, and encoded again.
     private func fixtureWithIssuerAuth(_ change: (inout [CBOR]) -> Void) throws -> String {
         let bytes = try Base64Decoder().decodeFromBase64Url(try Support.fixture("mdl-valid"))
         var credential = try XCTUnwrap(try CBOR.decode([UInt8](bytes))?.mapValue)

@@ -1,6 +1,5 @@
 import Foundation
 
-/// Failures of `NetworkManagerClient`. Mirrors the Kotlin `NetworkManagerClientExceptions`, with the same messages.
 enum NetworkManagerClientExceptions: Error, Sendable, Equatable, LocalizedError {
     case networkRequestTimeout
     case networkRequestFailed(String)

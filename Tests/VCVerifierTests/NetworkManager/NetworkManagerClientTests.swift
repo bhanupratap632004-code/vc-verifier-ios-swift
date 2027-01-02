@@ -2,7 +2,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `NetworkManagerClientBytesTest` for `sendHTTPRequestForBytes`.
 final class NetworkManagerClientTests: XCTestCase {
     private let url = "https://example.com/status"
     private let client = StubURLProtocol.networkManager()

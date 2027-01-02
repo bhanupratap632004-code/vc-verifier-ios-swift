@@ -1,17 +1,6 @@
 import Foundation
 import SwiftCBOR
 
-/// mDL checks that run during validation, before the signature: ISO/IEC 18013-5 Table 5 / 7.2.4 / 7.2.5 checks
-/// for the elements of namespace org.iso.18013.5.1, and issue_date vs validFrom. Mirrors the Kotlin
-/// `MdlValidator`.
-///
-/// Runs only for docType org.iso.18013.5.1.mDL (chosen by `MdocDocTypes`).
-///
-/// The strict flag relaxes only the element type checks. driving_privileges structure, Latin-1 text, mandatory
-/// elements, age consistency and issue_date always run; in relaxed mode a value of the wrong type is skipped by
-/// them rather than reported, since reporting it is the type check's job.
-///
-/// Values are read without their CBOR tags (for example tag 1004 on full-dates), as Kotlin's cbor-java does.
 struct MdlValidator: MdocDocTypeValidator {
     private static let maxLatin1Length = 150
     private static let ageOverPattern = #"^age_over_([0-9]{2})$"#
@@ -33,8 +22,7 @@ struct MdlValidator: MdocDocTypeValidator {
         "un_distinguishing_sign",
     ]
 
-    /// family_name_national_character / given_name_national_character are deliberately not here:
-    /// Table 5 allows full UTF-8 for them (see `textElements`).
+    /// The national character name elements are not here: Table 5 allows full UTF-8 for them.
     private static let latin1TextElements: Set<String> = [
         "family_name",
         "given_name",
@@ -48,22 +36,18 @@ struct MdlValidator: MdocDocTypeValidator {
         "resident_postal_code",
     ]
 
-    /// Any tstr.
     private static let textElements: Set<String> = [
         "issuing_jurisdiction",
         "family_name_national_character",
         "given_name_national_character",
     ]
 
-    /// ISO 3166-1 alpha-2 codes.
     private static let countryCodeElements: Set<String> = ["issuing_country", "nationality", "resident_country"]
 
     private static let fullDateElements: Set<String> = ["birth_date"]
 
-    /// Table 5 allows tdate or full-date for these.
     private static let fullDateOrTdateElements: Set<String> = ["issue_date", "expiry_date"]
 
-    /// Plus every identifier starting with `biometricTemplatePrefix`.
     private static let byteStringElements: Set<String> = ["portrait", "signature_usual_mark"]
 
     private static let unsignedElements: Set<String> = [
@@ -78,13 +62,7 @@ struct MdlValidator: MdocDocTypeValidator {
         try validate(items: items, mso: mso, checkElementTypes: options.strictMdlProfile)
     }
 
-    /// `items` are every received IssuerSignedItem; only those in the mDL namespace are checked.
-    ///
-    /// Mandatory presence is enforced only when every MSO digest for the mDL namespace was received (see
-    /// `isMdlNamespaceFullyDisclosed`), so selective disclosure keeps working. The verifier cannot tell "hidden
-    /// by the holder" from "never issued", so this is not full coverage of the mandatory-element rule.
-    ///
-    /// `checkElementTypes` enables the element type checks (strict mDL profile); every other check always runs.
+    /// Mandatory elements are enforced only when the mDL namespace is fully disclosed, so selective disclosure works.
     func validate(items: [DecodedIssuerSignedItem], mso: [CBOR: CBOR], checkElementTypes: Bool) throws {
         let mdlItems = items.filter { $0.namespace == MdlConstants.mdlNamespace }
 
@@ -103,7 +81,6 @@ struct MdlValidator: MdocDocTypeValidator {
             if identifier == "driving_privileges" {
                 try validateDrivingPrivileges(value)
             } else if Self.latin1TextElements.contains(identifier) {
-                // Latin-1 text; a non-text value is a type error, reported only when types are checked.
                 if checkElementTypes || value.untagged.stringValue != nil {
                     try requireLatin1Text(identifier, value)
                 }
@@ -116,10 +93,6 @@ struct MdlValidator: MdocDocTypeValidator {
         try validateIssueDate(mso: mso, items: mdlItems)
     }
 
-    /// True when every digestID in the MSO for the mDL namespace appears among the received mDL items. Only the
-    /// mDL namespace is compared; other namespaces do not affect the result. Empty MSO digests are treated as
-    /// not-full so mandatory checks are not vacuously applied, except that `emptyMeansFull` lets an empty
-    /// disclosure against an MSO with no mDL digests fail.
     static func isMdlNamespaceFullyDisclosed(
         _ items: [DecodedIssuerSignedItem],
         mso: [CBOR: CBOR],
@@ -142,8 +115,6 @@ struct MdlValidator: MdocDocTypeValidator {
         return Set(mdlDigests.keys.compactMap(\.unsignedIntValue))
     }
 
-    /// The mDL elements by identifier, in the order first received. A repeated identifier keeps its last value,
-    /// as Kotlin's `associate` does.
     private static func records(of items: [DecodedIssuerSignedItem]) -> [(identifier: String, value: CBOR)] {
         var order: [String] = []
         var values: [String: CBOR] = [:]
@@ -158,16 +129,12 @@ struct MdlValidator: MdocDocTypeValidator {
 
     // MARK: issue_date
 
-    /// issue_date must not be after the MSO validFrom (UTC date). ISO 18013-5 Table 5 allows issue_date as
-    /// full-date or tdate; a tdate is compared by its UTC date. The CBOR tag (1004 / 0) is not checked here.
     private func validateIssueDate(mso: [CBOR: CBOR], items: [DecodedIssuerSignedItem]) throws {
         guard let issueDateItem = items.first(where: { $0.elementIdentifier == MdlConstants.issueDate })?.elementValue,
-            // A non-text value is a type error, reported by the element type check in strict mode.
             let issueDate = issueDateItem.untagged.stringValue
         else {
             return
         }
-        // Also rejects impossible calendar dates (for example 2024-13-45).
         guard let issueLocalDate = DateUtils.parseFullDateOrTdateOrNull(issueDate) else {
             throw ValidationException(
                 errorMessage: CredentialValidatorConstants.errorMessageInvalidIssueDateFormat,
@@ -192,7 +159,6 @@ struct MdlValidator: MdocDocTypeValidator {
 
     // MARK: Element types
 
-    /// Types of every element except driving_privileges and the Latin-1 text fields (checked above).
     private func validateElementType(_ identifier: String, _ value: CBOR) throws {
         if Self.textElements.contains(identifier) {
             _ = try requireText(identifier, value)
@@ -221,12 +187,10 @@ struct MdlValidator: MdocDocTypeValidator {
                 throw invalidType(identifier)
             }
         }
-        // Unknown/domestic identifiers: type not enforced here.
     }
 
     // MARK: driving_privileges
 
-    /// ISO 18013-5 7.2.4 DrivingPrivileges. Zero entries is allowed.
     private func validateDrivingPrivileges(_ value: CBOR) throws {
         guard let entries = value.untagged.arrayValue else {
             throw invalidDrivingPrivileges()
@@ -263,7 +227,6 @@ struct MdlValidator: MdocDocTypeValidator {
         }
     }
 
-    /// The returned message stays generic; Kotlin logs the detail.
     private func invalidDrivingPrivileges() -> ValidationException {
         ValidationException(
             errorMessage: CredentialValidatorConstants.errorMessageInvalidDrivingPrivileges,
@@ -273,12 +236,7 @@ struct MdlValidator: MdocDocTypeValidator {
 
     // MARK: Age consistency
 
-    /// The issuer may compute ages at `signed` or at `validFrom` (which can be later), so a claim is accepted if
-    /// it holds at either end of that window:
-    /// - age_over_NN = true needs age at validFrom >= NN
-    /// - age_over_NN = false needs age at signed < NN
-    /// - age_in_years must lie between the age at signed and the age at validFrom
-    /// When `signed` is absent or equals `validFrom`, this is the plain check at validFrom.
+    /// The issuer may compute ages at `signed` or at `validFrom`, so a claim is accepted if it holds at either.
     private func validateAgeConsistency(_ records: [(identifier: String, value: CBOR)], mso: [CBOR: CBOR]) throws {
         let value = { (identifier: String) in records.first { $0.identifier == identifier }?.value }
         guard let birthDate = value("birth_date").flatMap(Self.parseFullDate),
@@ -301,8 +259,6 @@ struct MdlValidator: MdocDocTypeValidator {
         let minAge = Self.age(of: birthDate, at: earliest)
         let maxAge = Self.age(of: birthDate, at: latest)
 
-        // A wrong type is the type check's error (strict only). Compared without narrowing, so large values
-        // cannot wrap.
         if let declared = value("age_in_years")?.untagged.unsignedIntValue {
             let isInRange = Int(exactly: declared).map { $0 >= minAge && $0 <= maxAge } ?? false
             if !isInRange {
@@ -323,8 +279,6 @@ struct MdlValidator: MdocDocTypeValidator {
         }
     }
 
-    /// Whole years from `birthDate` to `date`, or -1 when `date` is before `birthDate`. Kotlin uses
-    /// `Period.between(...).years`.
     private static func age(of birthDate: LocalDate, at date: LocalDate) -> Int {
         if birthDate > date {
             return -1
@@ -333,7 +287,6 @@ struct MdlValidator: MdocDocTypeValidator {
         return date.year - birthDate.year - (hadBirthdayThisYear ? 0 : 1)
     }
 
-    /// NN of an `age_over_NN` identifier, or nil for any other identifier.
     private static func ageOverThreshold(_ identifier: String) -> Int? {
         guard matches(identifier, ageOverPattern) else {
             return nil
@@ -343,8 +296,6 @@ struct MdlValidator: MdocDocTypeValidator {
 
     // MARK: Value helpers
 
-    /// Printable Latin-1 only (0x20–0x7E, 0xA0–0xFF), at most 150 characters. Counted in UTF-16 code units, as
-    /// Kotlin's String is.
     private func requireLatin1Text(_ identifier: String, _ value: CBOR) throws {
         let text = try requireText(identifier, value)
         let units = Array(text.utf16)
@@ -378,12 +329,10 @@ struct MdlValidator: MdocDocTypeValidator {
         )
     }
 
-    /// Nil for anything that is not a text full-date.
     private static func parseFullDate(_ value: CBOR) -> LocalDate? {
         value.untagged.stringValue.flatMap(DateUtils.parseFullDateOrNull)
     }
 
-    /// The UTC date of a text date-time (tagged or not), or nil.
     private static func utcDate(of item: CBOR?) -> LocalDate? {
         guard let text = item?.untagged.stringValue, let date = DateUtils.parseDate(text) else {
             return nil

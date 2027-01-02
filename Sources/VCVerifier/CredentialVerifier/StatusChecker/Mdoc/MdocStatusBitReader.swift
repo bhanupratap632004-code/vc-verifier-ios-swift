@@ -1,11 +1,6 @@
 import Compression
 import Foundation
 
-/// Inflates a Token Status List `lst` (ZLIB + DEFLATE) and reads `bitSize` bits at `idx`, LSB first. Mirrors the
-/// Kotlin `MdocStatusBitReader`.
-///
-/// Decompression is bounded: the whole stream is inflated to check its Adler-32 checksum, but only the bytes needed
-/// for `idx` are kept, and a stream that inflates past `maxInflatedBytes` is rejected.
 struct MdocStatusBitReader: Sendable {
     private let maxInflatedBytes: Int
 
@@ -29,17 +24,11 @@ struct MdocStatusBitReader: Sendable {
         return try mapValue(bitSize: bitSize, value: value)
     }
 
-    /// Inflates a zlib stream (RFC 1950) and returns at most its first `maxOutputBytes` bytes.
-    ///
-    /// The whole stream is inflated so its Adler-32 checksum can be checked (RFC 1950 §2.3), but only the returned
-    /// bytes are kept; the rest only goes into the checksum. A stream that inflates to more than `maxInflatedBytes`
-    /// is rejected, so a small zlib bomb cannot run unbounded.
     func inflate(_ compressedLst: [UInt8], maxOutputBytes: Int? = nil) throws -> [UInt8] {
         let maxOutputBytes = maxOutputBytes ?? maxInflatedBytes
         guard maxOutputBytes > 0 else {
             throw Self.decompressionFailed("maxOutputBytes must be positive")
         }
-        // zlib header: CM 8 (deflate), CINFO <= 7, FCHECK, and no preset dictionary.
         guard compressedLst.count >= 2 else {
             throw Self.decompressionFailed("missing zlib header")
         }
@@ -53,8 +42,7 @@ struct MdocStatusBitReader: Sendable {
         }
         let expectedChecksum = compressedLst.suffix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
 
-        // Compression's COMPRESSION_ZLIB decodes raw DEFLATE (RFC 1951), so it gets the stream without the 2-byte
-        // header and the 4-byte checksum. A stream without its checksum is then cut short and fails as truncated.
+        // COMPRESSION_ZLIB decodes raw DEFLATE, so the 2-byte header and 4-byte checksum are left out.
         let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
         defer { stream.deallocate() }
         guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK
@@ -186,10 +174,9 @@ struct MdocStatusBitReader: Sendable {
     }
 }
 
-/// Running Adler-32 checksum (RFC 1950 §8.2).
 private struct Adler32Checksum {
     private static let modulus: UInt32 = 65_521
-    /// The most bytes that can be added before `b` could overflow a UInt32, as in zlib.
+    /// The most bytes that can be added before `b` could overflow a UInt32.
     private static let maxBytesBeforeModulo = 5_552
 
     private var a: UInt32 = 1

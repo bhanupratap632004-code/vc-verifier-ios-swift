@@ -5,15 +5,12 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MdlVerifierTest`. Runs through `MsoMdocVerifier`, so each credential is signed and digested
-/// and only the mDL checks decide the result.
 final class MdlVerifierTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
     private typealias Signer = MsoMdocTestSigner
 
     private let day: TimeInterval = 86_400
     private let now = Date(timeIntervalSince1970: 1_780_000_000)
-    /// Inside the fixtures' DS certificates and after their `signed` dates.
     private let fixtureNow = Date(timeIntervalSince1970: 1_796_083_200)  // 2026-12-01T00:00:00Z
 
     private var invalidKeyUsage: ValidationException {
@@ -166,8 +163,6 @@ final class MdlVerifierTests: XCTestCase {
         MsoMdocVerifier(options: MsoMdocVerificationOptions(strictMdlProfile: strict, currentTime: { instant }))
     }
 
-    /// Verifies an mDL with `elements` in the mDL namespace, signed by a DS certificate with the given profile and
-    /// subject C / ST.
     private func verify(
         elements: [(String, CBOR)] = [],
         profile: Signer.DsProfile = Signer.DsProfile(),

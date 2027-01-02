@@ -1,10 +1,4 @@
-/// Extracts the exact on-the-wire CBOR bytes of each `nameSpaces` array element (`IssuerSignedItemBytes`,
-/// including the tag-24 wrapper) from an mdoc credential. Mirrors the Kotlin `MsoMdocNameSpacesRawBytes`.
-///
-/// Digests are computed over these bytes, so they must be the issuer's bytes, not a re-encoding of the decoded
-/// item. Detection order matches `MsoMdocParser`: documents (C), then issuerSigned (B), then
-/// top-level nameSpaces (A). Non-text keys are skipped. A repeated key never gets here: `StrictCbor` rejects it
-/// when the credential is decoded.
+/// Digests are computed over these bytes, so they must be the issuer's bytes, not a re-encoding.
 enum MsoMdocNameSpacesRawBytes {
     static func extract(_ credentialCbor: [UInt8]) throws -> [String: [[UInt8]]] {
         var scanner = CborByteScanner(credentialCbor)
@@ -32,17 +26,15 @@ enum MsoMdocNameSpacesRawBytes {
         return documentsRaw ?? issuerSignedRaw ?? latestRaw ?? [:]
     }
 
-    /// Reads a text key. A non-text key is skipped together with its value, and nil is returned.
     private static func readTextKey(_ scanner: inout CborByteScanner) throws -> String? {
         guard try scanner.peekMajor() == 3 else {
-            try scanner.skipItem()  // key
-            try scanner.skipItem()  // value
+            try scanner.skipItem()
+            try scanner.skipItem()
             return nil
         }
         return try scanner.readTextString()
     }
 
-    /// Shape C: only documents[0] is used by `parse`, so only that document's nameSpaces are captured.
     private static func readDocumentsNameSpaces(_ scanner: inout CborByteScanner) throws -> [String: [[UInt8]]] {
         let arraySize = try scanner.readArraySize()
         guard arraySize > 0 else {

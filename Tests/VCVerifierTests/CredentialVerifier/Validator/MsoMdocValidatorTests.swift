@@ -4,8 +4,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the generic MSO cases of the Kotlin `MsoMdocValidatorTest`. The mDL field cases are added with
-/// `MdlValidator`.
 final class MsoMdocValidatorTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 
@@ -15,16 +13,13 @@ final class MsoMdocValidatorTests: XCTestCase {
         case legacyDocuments
     }
 
-    /// A docType with no docType-specific checks, so these tests exercise only the generic MSO checks.
     private let genericDocType = "org.example.generic.1"
 
-    /// Default validity window: 2024-10-23T07:01:17Z .. 2026-10-23T07:01:17Z, signed at validFrom.
     private let defaultValidFrom = "2024-10-23T07:01:17Z"
     private let defaultValidUntil = "2026-10-23T07:01:17Z"
     private let beforeWindow = "2024-01-01T00:00:00Z"
     private let inWindow = "2025-06-01T00:00:00Z"
     private let afterWindow = "2027-01-01T00:00:00Z"
-    /// Inside the static mdl-* fixtures' window (2026-11-16 .. 2031-11-17); mdl-expired ended 2026-11-15.
     private let staticSampleNow = "2027-06-01T00:00:00Z"
 
     // MARK: Static fixtures
@@ -446,8 +441,6 @@ final class MsoMdocValidatorTests: XCTestCase {
         .tagged(.standardDateTimeString, .utf8String(value))
     }
 
-    /// A minimal MSO that passes the generic checks. Nil dates take the default window; `omit` leaves out
-    /// validityInfo fields.
     private func buildMso(
         validFrom: CBOR? = nil,
         validUntil: CBOR? = nil,
@@ -512,7 +505,6 @@ final class MsoMdocValidatorTests: XCTestCase {
         try XCTUnwrap(DateUtils.parseDate(value), value)
     }
 
-    /// The valid shape A fixture with its portrait element re-encoded as text (digests are not checked here).
     private func fixtureWithPortraitAsText() throws -> String {
         let bytes = try Base64Decoder().decodeFromBase64Url(try Support.fixture("mdl-valid"))
         var credential = try XCTUnwrap(try CBOR.decode([UInt8](bytes))?.mapValue)

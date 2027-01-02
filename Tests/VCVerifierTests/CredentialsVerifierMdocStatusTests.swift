@@ -2,8 +2,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `CredentialsVerifierMdocStatusTest`: mDoc verification plus the IETF Token Status List check,
-/// through the public entry point, with the status list served by `StubURLProtocol`.
 final class CredentialsVerifierMdocStatusTests: XCTestCase {
     private typealias Support = MdocStatusTestSupport
 
@@ -151,8 +149,10 @@ final class CredentialsVerifierMdocStatusTests: XCTestCase {
         StubURLProtocol.serve(try validCwt(), at: Support.statusUri)
         let credential = try Support.mdocWithStatus()
 
-        let status = await MsoMdocVerifiableCredential(networkManager: StubURLProtocol.networkManager())
-            .checkStatus(credential: credential, statusPurposes: nil)
+        let status = await MsoMdocVerifiableCredential(
+            credential: credential,
+            networkManager: StubURLProtocol.networkManager()
+        ).checkStatus(statusPurposes: nil)
 
         Support.assertRevocationOnlyPassing(status)
     }
@@ -162,8 +162,10 @@ final class CredentialsVerifierMdocStatusTests: XCTestCase {
         let attacker = try Support.makeKeyMaterial(subject: "Attacker", issuedBy: nil)
         let tampered = try Support.mdocWithStatus(certificateDer: attacker.certificateDer)
 
-        let status = await MsoMdocVerifiableCredential(networkManager: StubURLProtocol.networkManager())
-            .checkStatus(credential: tampered, statusPurposes: nil)
+        let status = await MsoMdocVerifiableCredential(
+            credential: tampered,
+            networkManager: StubURLProtocol.networkManager()
+        ).checkStatus(statusPurposes: nil)
 
         XCTAssertEqual(status[Support.revocation]?.error?.errorCode, .statusListUntrustedIssuer)
         XCTAssertTrue(StubURLProtocol.requests.isEmpty)
@@ -315,17 +317,17 @@ final class CredentialsVerifierMdocStatusTests: XCTestCase {
 
     func testFormatsWithoutStatusCheckingThrowUnsupportedOperation() async throws {
         struct NoStatusCredential: VerifiableCredential {
-            func validate(credential: String) -> ValidationStatus {
+            func validate() -> ValidationStatus {
                 ValidationStatus(validationMessage: "", validationErrorCode: "")
             }
 
-            func verify(credential: String) throws -> Bool {
+            func verify() throws -> Bool {
                 true
             }
         }
 
         do {
-            _ = try await NoStatusCredential().checkStatus(credential: "", statusPurposes: nil)
+            _ = try await NoStatusCredential().checkStatus(statusPurposes: nil)
             XCTFail("Expected UnsupportedOperationException")
         } catch {
             XCTAssertTrue(error is UnsupportedOperationException)

@@ -3,7 +3,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the parse() cases of the Kotlin `MsoMdocVerifiableCredentialTest`.
 final class MsoMdocParserTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 
@@ -191,7 +190,7 @@ final class MsoMdocParserTests: XCTestCase {
     // MARK: MsoMdocVerifiableCredential.validate()
 
     func testValidateReportsGenericErrorForUndecodableCredential() {
-        let status = MsoMdocVerifiableCredential().validate(credential: "not-valid-base64url!!!")
+        let status = MsoMdocVerifiableCredential(credential: "not-valid-base64url!!!").validate()
 
         XCTAssertEqual(status.validationErrorCode, CredentialValidatorConstants.errorCodeGeneric)
         XCTAssertTrue(
@@ -205,9 +204,9 @@ final class MsoMdocParserTests: XCTestCase {
 
     func testValidateReportsValidationExceptionCode() {
         let issuerAuth = Support.buildIssuerAuth(mso: Support.buildMso(), tagPayload: false)
-        let status = MsoMdocVerifiableCredential().validate(
+        let status = MsoMdocVerifiableCredential(
             credential: Support.buildLatestCredential(issuerAuth: issuerAuth)
-        )
+        ).validate()
 
         XCTAssertEqual(status.validationErrorCode, CredentialValidatorConstants.errorCodeInvalidMso)
         XCTAssertEqual(status.validationMessage, CredentialValidatorConstants.errorMessageMsoNotTagged)
@@ -216,7 +215,7 @@ final class MsoMdocParserTests: XCTestCase {
     // MARK: Factory
 
     func testFactoryReturnsMsoMdocCredentialForMsoMdocFormat() {
-        let credential = CredentialVerifierFactory().get(credentialFormat: .msoMdoc)
+        let credential = CredentialVerifierFactory().create(credential: "", credentialFormat: .msoMdoc)
 
         XCTAssertTrue(credential is MsoMdocVerifiableCredential)
     }

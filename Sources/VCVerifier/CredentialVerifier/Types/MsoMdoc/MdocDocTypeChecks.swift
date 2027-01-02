@@ -1,14 +1,10 @@
 import SwiftCBOR
 import X509
 
-/// Checks for one mdoc docType that run during validation, before the signature is checked.
-/// Generic mdoc checks stay in `MsoMdocValidator`. Mirrors the Kotlin `MdocDocTypeValidator`.
 protocol MdocDocTypeValidator: Sendable {
     func validate(items: [DecodedIssuerSignedItem], mso: [CBOR: CBOR], options: MsoMdocVerificationOptions) throws
 }
 
-/// Checks for one mdoc docType that run during verification, after the COSE signature and the value digests.
-/// Generic mdoc checks stay in `MsoMdocVerifier`. Mirrors the Kotlin `MdocDocTypeVerifier`.
 protocol MdocDocTypeVerifier: Sendable {
     func verify(
         items: [DecodedIssuerSignedItem],
@@ -18,8 +14,7 @@ protocol MdocDocTypeVerifier: Sendable {
     ) throws
 }
 
-/// Picks the docType checks by the MSO `docType`. To support another docType, add its validator and verifier here.
-/// A docType with no entry gets only the generic mdoc checks. Mirrors the Kotlin `MdocDocTypes`.
+/// To support another docType, add its validator and verifier here.
 enum MdocDocTypes {
     private static let validators: [String: any MdocDocTypeValidator] = [
         MdlConstants.mdlDocType: MdlValidator()

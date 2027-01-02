@@ -1,6 +1,5 @@
 import Foundation
 
-/// A calendar date without a time or time zone, compared by year, month and day. Kotlin uses `LocalDate`.
 struct LocalDate: Comparable, Hashable, Sendable {
     let year: Int
     let month: Int
@@ -11,16 +10,12 @@ struct LocalDate: Comparable, Hashable, Sendable {
     }
 }
 
-/// Date helpers used by the mdoc checks. Mirrors the mdoc parts of the Kotlin `DateUtils`.
 enum DateUtils {
-    /// ISO date-time, seconds and fraction optional, offset optional (no offset is read as UTC).
-    /// Matches what Kotlin accepts through `ISO_OFFSET_DATE_TIME`, then `ISO_LOCAL_DATE_TIME` as UTC.
     private static let dateTimePattern =
         #"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?$"#
     private static let msoDateTimePattern = #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"#
     private static let fullDatePattern = #"^\d{4}-\d{2}-\d{2}$"#
 
-    /// Parses an ISO date-time, rejecting impossible dates and times (for example `2024-02-30` or `24:00`).
     static func parseDate(_ dateString: String) -> Date? {
         guard let groups = captureGroups(dateTimePattern, in: dateString),
             let year = Int(groups[0] ?? ""),
@@ -60,7 +55,6 @@ enum DateUtils {
         parseDate(dateString) != nil
     }
 
-    /// True for `YYYY-MM-DDThh:mm:ssZ` exactly (no fraction, offset `Z`) holding a real date and time.
     static func isIsoMsoDateTime(_ dateString: String) -> Bool {
         matches(msoDateTimePattern, dateString) && parseDate(dateString) != nil
     }
@@ -69,7 +63,6 @@ enum DateUtils {
         matches(fullDatePattern, dateString)
     }
 
-    /// Parses an ISO full-date (`YYYY-MM-DD`), or returns nil for any other shape or an impossible date.
     static func parseFullDateOrNull(_ dateString: String) -> LocalDate? {
         guard isIsoFullDate(dateString) else {
             return nil
@@ -90,7 +83,6 @@ enum DateUtils {
         return LocalDate(year: parts[0], month: parts[1], day: parts[2])
     }
 
-    /// Parses a full-date, or a tdate (`YYYY-MM-DDThh:mm:ssZ`) read as its UTC date; nil for anything else.
     static func parseFullDateOrTdateOrNull(_ dateString: String) -> LocalDate? {
         if let fullDate = parseFullDateOrNull(dateString) {
             return fullDate
@@ -101,7 +93,6 @@ enum DateUtils {
         return utcDate(of: date)
     }
 
-    /// The UTC calendar date of `date`.
     static func utcDate(of date: Date) -> LocalDate {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
@@ -125,7 +116,6 @@ enum DateUtils {
         string.range(of: pattern, options: .regularExpression) != nil
     }
 
-    /// The capture groups of `pattern` in `string` (nil for a group that did not take part), or nil on no match.
     private static func captureGroups(_ pattern: String, in string: String) -> [String?]? {
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return nil

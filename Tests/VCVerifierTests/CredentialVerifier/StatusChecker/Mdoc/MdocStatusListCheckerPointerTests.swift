@@ -3,7 +3,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MdocStatusListCheckerPointerTest`.
 final class MdocStatusListCheckerPointerTests: XCTestCase {
     private let checker = MdocStatusListChecker(networkManager: StubURLProtocol.networkManager())
 

@@ -1,10 +1,6 @@
 import Foundation
 import SwiftCBOR
 
-/// Validation of `mso_mdoc` credentials, run before the signature. Mirrors the Kotlin `MsoMdocValidator`.
-///
-/// Order, as in Kotlin: parse, MSO structure, validityInfo, docType-specific (mDL) checks, then the soft expiry
-/// result last, so an expired credential still gets every other check.
 struct MsoMdocValidator {
     let options: MsoMdocVerificationOptions
 
@@ -12,13 +8,6 @@ struct MsoMdocValidator {
         self.options = options
     }
 
-    /// Returns true when the credential passes, otherwise throws a `ValidationException` with the failing code.
-    /// Any other failure is reported as an `UnknownException`, as in Kotlin.
-    func validate(credential: String) throws -> Bool {
-        try validate(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
-    }
-
-    /// `validate(credential:)` for a credential already parsed. A parse failure is reported as it would be there.
     func validate(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
             let credentialData = try parseResult.get().credentialData
@@ -84,8 +73,6 @@ struct MsoMdocValidator {
         try validateValueDigestsLayout(mso.getOrNull(MsoMdocConstants.valueDigests))
     }
 
-    /// ISO 18013-5 ValueDigests = { + NameSpace (tstr) => DigestIDs }, DigestIDs = { + uint => bstr }.
-    /// A malformed layout is an MSO problem, so it must not surface later as a digest mismatch.
     private func validateValueDigestsLayout(_ valueDigests: CBOR?) throws {
         guard let namespaces = valueDigests?.mapValue,
             namespaces.allSatisfy({ namespace, digestIds in
@@ -115,9 +102,6 @@ struct MsoMdocValidator {
         }
     }
 
-    /// Checks the validityInfo dates against each other and the current time. Returns true when the MSO has
-    /// expired (validUntil in the past). Expiry is a soft failure, reported by the caller after the remaining
-    /// checks; every other problem throws here.
     private func validateValidityInfo(_ mso: [CBOR: CBOR]) throws -> Bool {
         let validityInfo = mso.getOrNull(MsoMdocConstants.validityInfo)?.mapValue ?? [:]
         guard let validFrom = validityInfo.getOrNull(CredentialValidatorConstants.validFrom),
@@ -163,7 +147,6 @@ struct MsoMdocValidator {
         try requireIsoMsoDateFormat(validUntilString, fieldName: CredentialValidatorConstants.validUntil)
         try requireIsoMsoDateFormat(signedString, fieldName: MsoMdocConstants.signed)
 
-        // requireValidDate above guarantees these parse.
         guard let validFromDate = DateUtils.parseDate(validFromString),
             let validUntilDate = DateUtils.parseDate(validUntilString),
             let signedDate = DateUtils.parseDate(signedString)
@@ -196,8 +179,7 @@ struct MsoMdocValidator {
             )
         }
 
-        // Ordering is checked before soft expiry so an inverted window fails hard (ERR_INVALID_DATE_MSO)
-        // even when both dates are in the past.
+        // Checked before soft expiry so an inverted window fails hard even when both dates are in the past.
         if validUntilDate <= validFromDate {
             throw ValidationException(
                 errorMessage: CredentialValidatorConstants.errorMessageInvalidDateMso,
@@ -217,7 +199,6 @@ struct MsoMdocValidator {
         }
     }
 
-    /// Requires `date` to be a tag-0 tdate that parses, and returns its text.
     private func requireValidDate(
         _ date: CBOR,
         fieldName: String,

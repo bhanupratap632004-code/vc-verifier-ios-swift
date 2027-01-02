@@ -3,7 +3,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MsoMdocNameSpacesRawBytesTest`.
 final class MsoMdocNameSpacesRawBytesTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 
