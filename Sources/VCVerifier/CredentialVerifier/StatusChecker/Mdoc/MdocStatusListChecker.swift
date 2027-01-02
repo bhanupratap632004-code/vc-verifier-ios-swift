@@ -32,6 +32,38 @@ struct MdocStatusListChecker: Sendable {
         return MdocStatusResults.filterByRequestedPurposes(results, statusPurposes: statusPurposes)
     }
 
+    func parseStatusPointer(_ mso: [CBOR: CBOR]) -> MsoStatusListParseResult {
+        guard let statusItem = mso.getOrNull(MdocStatusConstants.msoStatusKey) else {
+            return .absent
+        }
+        guard let status = statusItem.untagged.mapValue else {
+            return Self.malformed("MSO status is present but is not a map")
+        }
+        guard let statusListItem = status.getOrNull(MdocStatusConstants.msoStatusListKey) else {
+            return .absent
+        }
+        guard let statusList = statusListItem.untagged.mapValue else {
+            return Self.malformed("MSO status.status_list is present but is not a map")
+        }
+        guard let uriItem = statusList.getOrNull(MdocStatusConstants.msoStatusUriKey),
+            let idxItem = statusList.getOrNull(MdocStatusConstants.msoStatusIdxKey)
+        else {
+            return Self.malformed("MSO status.status_list is missing uri or idx")
+        }
+        guard case .utf8String(let uri) = uriItem.untagged, !uri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return Self.malformed("MSO status.status_list.uri must be a non-empty text string")
+        }
+        guard case .unsignedInt(let rawIdx) = idxItem.untagged else {
+            return Self.malformed("MSO status.status_list.idx must be an unsigned integer")
+        }
+        let idx = Int64(truncatingIfNeeded: rawIdx)
+        guard idx >= 0 else {
+            return Self.malformed("MSO status.status_list.idx must be a non-negative unsigned integer")
+        }
+        return .found(MsoStatusPointer(uri: uri, idx: idx))
+    }
+
     private func readStatuses(
         mso: [CBOR: CBOR],
         issuerCertificate: Certificate?
@@ -84,38 +116,6 @@ struct MdocStatusListChecker: Sendable {
                 errorMessage: errorMessage(of: error)
             )
         }
-    }
-
-    func parseStatusPointer(_ mso: [CBOR: CBOR]) -> MsoStatusListParseResult {
-        guard let statusItem = mso.getOrNull(MdocStatusConstants.msoStatusKey) else {
-            return .absent
-        }
-        guard let status = statusItem.untagged.mapValue else {
-            return Self.malformed("MSO status is present but is not a map")
-        }
-        guard let statusListItem = status.getOrNull(MdocStatusConstants.msoStatusListKey) else {
-            return .absent
-        }
-        guard let statusList = statusListItem.untagged.mapValue else {
-            return Self.malformed("MSO status.status_list is present but is not a map")
-        }
-        guard let uriItem = statusList.getOrNull(MdocStatusConstants.msoStatusUriKey),
-            let idxItem = statusList.getOrNull(MdocStatusConstants.msoStatusIdxKey)
-        else {
-            return Self.malformed("MSO status.status_list is missing uri or idx")
-        }
-        guard case .utf8String(let uri) = uriItem.untagged, !uri.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
-            return Self.malformed("MSO status.status_list.uri must be a non-empty text string")
-        }
-        guard case .unsignedInt(let rawIdx) = idxItem.untagged else {
-            return Self.malformed("MSO status.status_list.idx must be an unsigned integer")
-        }
-        let idx = Int64(truncatingIfNeeded: rawIdx)
-        guard idx >= 0 else {
-            return Self.malformed("MSO status.status_list.idx must be a non-negative unsigned integer")
-        }
-        return .found(MsoStatusPointer(uri: uri, idx: idx))
     }
 
     private static func malformed(_ message: String) -> MsoStatusListParseResult {

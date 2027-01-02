@@ -14,10 +14,6 @@ struct MsoMdocVerifier {
         [.unsignedInt(MsoMdocConstants.coseAlgHeaderLabel), .unsignedInt(MsoMdocConstants.x5chainHeaderLabel)]
     }
 
-    func verify(credential: String) throws -> Bool {
-        try verify(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
-    }
-
     func verify(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
             let parsed = try MsoMdocParser().withEncodedNameSpaceItems(try parseResult.get())
@@ -55,6 +51,17 @@ struct MsoMdocVerifier {
             throw UnknownException(
                 message: "Error while doing verification of credential - \(errorMessage(of: error))"
             )
+        }
+    }
+
+    static func digest(_ bytes: [UInt8], algorithm: String) -> [UInt8] {
+        switch algorithm {
+        case "SHA-384":
+            return Array(SHA384.hash(data: bytes))
+        case "SHA-512":
+            return Array(SHA512.hash(data: bytes))
+        default:
+            return Array(SHA256.hash(data: bytes))
         }
     }
 
@@ -242,17 +249,6 @@ struct MsoMdocVerifier {
     private func requireSameItemAsParsed(_ rawItemBytes: [UInt8], parsedContent: [UInt8]) throws {
         guard let decodedRaw = try? StrictCbor.decode(rawItemBytes), decodedRaw.encodedCborBytes == parsedContent else {
             throw LikelyTamperedException()
-        }
-    }
-
-    static func digest(_ bytes: [UInt8], algorithm: String) -> [UInt8] {
-        switch algorithm {
-        case "SHA-384":
-            return Array(SHA384.hash(data: bytes))
-        case "SHA-512":
-            return Array(SHA512.hash(data: bytes))
-        default:
-            return Array(SHA256.hash(data: bytes))
         }
     }
 

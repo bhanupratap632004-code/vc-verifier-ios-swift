@@ -8,10 +8,6 @@ struct MsoMdocValidator {
         self.options = options
     }
 
-    func validate(credential: String) throws -> Bool {
-        try validate(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
-    }
-
     func validate(_ parseResult: Result<ParsedMsoMdoc, any Error>) throws -> Bool {
         do {
             let credentialData = try parseResult.get().credentialData

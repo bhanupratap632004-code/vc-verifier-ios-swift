@@ -5,13 +5,18 @@ struct CredentialVerifierFactory: Sendable {
         self.networkManager = networkManager
     }
 
-    func get(
+    func create(
+        credential: String,
         credentialFormat: CredentialFormat,
         mdocOptions: MsoMdocVerificationOptions = MsoMdocVerificationOptions()
     ) -> any VerifiableCredential {
         switch credentialFormat {
         case .msoMdoc:
-            return MsoMdocVerifiableCredential(options: mdocOptions, networkManager: networkManager)
+            return MsoMdocVerifiableCredential(
+                credential: credential,
+                options: mdocOptions,
+                networkManager: networkManager
+            )
         }
     }
 }

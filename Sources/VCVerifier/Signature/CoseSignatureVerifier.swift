@@ -48,6 +48,15 @@ struct CoseSignatureVerifier {
         }
     }
 
+    static func toBeSigned(protectedHeader: [UInt8], payload: [UInt8]) -> [UInt8] {
+        CBOR.array([
+            "Signature1",
+            .byteString(protectedHeader),
+            .byteString([]),
+            .byteString(payload),
+        ]).encode()
+    }
+
     private static func isValidEcdsaSignature<D: CryptoKit.Digest>(
         _ signature: [UInt8],
         for digest: D,
@@ -78,14 +87,5 @@ struct CoseSignatureVerifier {
             return key.isValidSignature(ecdsaSignature, for: digest)
         }
         return false
-    }
-
-    static func toBeSigned(protectedHeader: [UInt8], payload: [UInt8]) -> [UInt8] {
-        CBOR.array([
-            "Signature1",
-            .byteString(protectedHeader),
-            .byteString([]),
-            .byteString(payload),
-        ]).encode()
     }
 }

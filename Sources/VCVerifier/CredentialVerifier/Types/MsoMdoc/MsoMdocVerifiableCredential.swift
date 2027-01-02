@@ -1,48 +1,23 @@
 import Foundation
-import SwiftCBOR
 import X509
 
+/// A parse failure is kept and reported by each check, so `validate` can turn it into an error code.
 struct MsoMdocVerifiableCredential: VerifiableCredential {
-    let options: MsoMdocVerificationOptions
-    let networkManager: NetworkManagerClient
+    private let parseResult: Result<ParsedMsoMdoc, any Error>
+    private let options: MsoMdocVerificationOptions
+    private let networkManager: NetworkManagerClient
 
     init(
+        credential: String,
         options: MsoMdocVerificationOptions = MsoMdocVerificationOptions(),
         networkManager: NetworkManagerClient = .shared
     ) {
+        self.parseResult = Result {
+            try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false)
+        }
         self.options = options
         self.networkManager = networkManager
     }
-
-    func validate(credential: String) -> ValidationStatus {
-        prepareMdoc(credential: credential).validate()
-    }
-
-    func verify(credential: String) throws -> Bool {
-        try prepareMdoc(credential: credential).verify()
-    }
-
-    func checkStatus(credential: String, statusPurposes: [String]?) async -> [String: CredentialStatusResult] {
-        await prepareMdoc(credential: credential).checkStatus(statusPurposes: statusPurposes)
-    }
-
-    func prepare(credential: String) -> any PreparedCredential {
-        prepareMdoc(credential: credential)
-    }
-
-    private func prepareMdoc(credential: String) -> MsoMdocPreparedCredential {
-        MsoMdocPreparedCredential(
-            parseResult: Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) },
-            options: options,
-            networkManager: networkManager
-        )
-    }
-}
-
-struct MsoMdocPreparedCredential: PreparedCredential {
-    let parseResult: Result<ParsedMsoMdoc, any Error>
-    let options: MsoMdocVerificationOptions
-    let networkManager: NetworkManagerClient
 
     func validate() -> ValidationStatus {
         do {

@@ -19,20 +19,62 @@ public struct CredentialsVerifier: Sendable {
     public func verify(
         credential: String,
         credentialFormat: CredentialFormat,
-        validateKeyBindingJwt: Bool = false,
         mdocStrictProfile: Bool = false
     ) -> VerificationResult {
         verificationResult(
-            of: prepare(credential, credentialFormat, mdocStrictProfile: mdocStrictProfile),
-            validateKeyBindingJwt: validateKeyBindingJwt
+            of: verifiableCredential(credential, credentialFormat, mdocStrictProfile: mdocStrictProfile)
         )
     }
 
-    private func verificationResult(
-        of credential: any PreparedCredential,
-        validateKeyBindingJwt: Bool
-    ) -> VerificationResult {
-        let validationStatus = credential.validate(validateKeyBindingJwt: validateKeyBindingJwt)
+    public func getCredentialStatus(
+        credential: String,
+        credentialFormat: CredentialFormat,
+        statusPurposeList: [String] = []
+    ) async throws -> [String: CredentialStatusResult] {
+        try await credentialStatus(
+            of: verifiableCredential(credential, credentialFormat, mdocStrictProfile: false),
+            statusPurposeList: statusPurposeList
+        )
+    }
+
+    public func verifyAndGetCredentialStatus(
+        credential: String,
+        credentialFormat: CredentialFormat,
+        statusPurposeList: [String] = [],
+        mdocStrictProfile: Bool = false
+    ) async throws -> CredentialVerificationSummary {
+        let parsedCredential = verifiableCredential(
+            credential,
+            credentialFormat,
+            mdocStrictProfile: mdocStrictProfile
+        )
+        let verificationResult = self.verificationResult(of: parsedCredential)
+        guard verificationResult.verificationStatus else {
+            return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: [:])
+        }
+        let credentialStatus = try await self.credentialStatus(
+            of: parsedCredential,
+            statusPurposeList: statusPurposeList
+        )
+        return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: credentialStatus)
+    }
+
+    // MARK: Helpers
+
+    private func verifiableCredential(
+        _ credential: String,
+        _ credentialFormat: CredentialFormat,
+        mdocStrictProfile: Bool
+    ) -> any VerifiableCredential {
+        credentialVerifierFactory.create(
+            credential: credential,
+            credentialFormat: credentialFormat,
+            mdocOptions: MsoMdocVerificationOptions(strictMdlProfile: mdocStrictProfile, currentTime: currentTime)
+        )
+    }
+
+    private func verificationResult(of credential: any VerifiableCredential) -> VerificationResult {
+        let validationStatus = credential.validate()
         if !validationStatus.validationMessage.isEmpty
             && validationStatus.validationErrorCode != CredentialValidatorConstants.errorCodeVcExpired
         {
@@ -77,19 +119,8 @@ public struct CredentialsVerifier: Sendable {
         }
     }
 
-    public func getCredentialStatus(
-        credential: String,
-        credentialFormat: CredentialFormat,
-        statusPurposeList: [String] = []
-    ) async throws -> [String: CredentialStatusResult] {
-        try await credentialStatus(
-            of: prepare(credential, credentialFormat, mdocStrictProfile: false),
-            statusPurposeList: statusPurposeList
-        )
-    }
-
     private func credentialStatus(
-        of credential: any PreparedCredential,
+        of credential: any VerifiableCredential,
         statusPurposeList: [String]
     ) async throws -> [String: CredentialStatusResult] {
         do {
@@ -97,39 +128,5 @@ public struct CredentialsVerifier: Sendable {
         } catch is UnsupportedOperationException {
             return [:]
         }
-    }
-
-    public func verifyAndGetCredentialStatus(
-        credential: String,
-        credentialFormat: CredentialFormat,
-        statusPurposeList: [String] = [],
-        validateKeyBindingJwt: Bool = false,
-        mdocStrictProfile: Bool = false
-    ) async throws -> CredentialVerificationSummary {
-        let preparedCredential = prepare(credential, credentialFormat, mdocStrictProfile: mdocStrictProfile)
-        let verificationResult = self.verificationResult(
-            of: preparedCredential,
-            validateKeyBindingJwt: validateKeyBindingJwt
-        )
-        guard verificationResult.verificationStatus else {
-            return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: [:])
-        }
-        let credentialStatus = try await self.credentialStatus(
-            of: preparedCredential,
-            statusPurposeList: statusPurposeList
-        )
-        return CredentialVerificationSummary(verificationResult: verificationResult, credentialStatus: credentialStatus)
-    }
-
-    private func prepare(
-        _ credential: String,
-        _ credentialFormat: CredentialFormat,
-        mdocStrictProfile: Bool
-    ) -> any PreparedCredential {
-        let verifiableCredential = credentialVerifierFactory.get(
-            credentialFormat: credentialFormat,
-            mdocOptions: MsoMdocVerificationOptions(strictMdlProfile: mdocStrictProfile, currentTime: currentTime)
-        )
-        return verifiableCredential.prepare(credential: credential)
     }
 }

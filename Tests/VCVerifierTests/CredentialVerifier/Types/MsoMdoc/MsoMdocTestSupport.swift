@@ -73,3 +73,15 @@ enum MsoMdocTestSupport {
         return .tagged(.encodedCBORDataItem, .byteString(item.encode()))
     }
 }
+
+extension MsoMdocValidator {
+    func validate(credential: String) throws -> Bool {
+        try validate(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
+    }
+}
+
+extension MsoMdocVerifier {
+    func verify(credential: String) throws -> Bool {
+        try verify(Result { try MsoMdocParser().parse(credential: credential, captureRawNameSpaces: false) })
+    }
+}
