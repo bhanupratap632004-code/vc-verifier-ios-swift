@@ -91,8 +91,13 @@ guard summary.verificationResult.verificationStatus else {
     // Invalid. credentialStatus is empty, since the status is not checked.
     return
 }
-let isRevoked = summary.credentialStatus["revocation"]?.isValid == false
-    && summary.credentialStatus["revocation"]?.error == nil
+if let revocation = summary.credentialStatus["revocation"] {
+    if let error = revocation.error {
+        // Status could not be determined: do not treat the credential as not revoked.
+    } else if !revocation.isValid {
+        // Revoked.
+    }
+}
 ```
 
 The credential is parsed once and every check uses the same clock.
@@ -147,7 +152,7 @@ Every other check, including the other mDL checks (mandatory elements, driving p
 
 **Status lists.** IETF Token Status List in CWT form (`application/statuslist+cwt`), with 1-bit or 2-bit lists. The list is fetched over https from the MSO `status.status_list.uri`, up to 16 MB.
 
-**Time.** All time checks allow 3 seconds of clock skew. A credential whose `validUntil` has passed is reported as genuine with `ERR_VC_EXPIRED`, and its status is still checked. `validFrom` or `signed` in the future fails validation. A status list past its `exp`, or before its `nbf`, gives `STATUS_LIST_EXPIRED` or `STATUS_LIST_NOT_ACTIVE`.
+**Time.** Credential and certificate time checks allow 3 seconds of clock skew. The status list `exp` and `nbf` are checked exactly. A credential whose `validUntil` has passed is reported as genuine with `ERR_VC_EXPIRED`, and its status is still checked. `validFrom` or `signed` in the future fails validation. A status list past its `exp`, or before its `nbf`, gives `STATUS_LIST_EXPIRED` or `STATUS_LIST_NOT_ACTIVE`.
 
 ## Limitations
 
