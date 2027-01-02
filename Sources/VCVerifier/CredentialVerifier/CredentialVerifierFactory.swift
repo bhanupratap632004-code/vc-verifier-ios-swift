@@ -1,7 +1,4 @@
-/// Returns the `VerifiableCredential` implementation for a credential format. Mirrors the Kotlin
-/// `CredentialVerifierFactory`.
 struct CredentialVerifierFactory: Sendable {
-    /// The client for the status check fetches. `NetworkManagerClient.shared` except in tests.
     let networkManager: NetworkManagerClient
 
     init(networkManager: NetworkManagerClient = .shared) {

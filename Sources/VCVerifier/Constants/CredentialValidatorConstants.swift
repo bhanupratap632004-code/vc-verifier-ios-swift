@@ -1,7 +1,3 @@
-/// Validation error codes, messages and field names. Mirrors the Kotlin `CredentialValidatorConstants`.
-///
-/// Values must stay identical to Kotlin so both libraries report the same codes and messages.
-/// Only the entries used by `mso_mdoc` validation and verification are included for now.
 enum CredentialValidatorConstants {
     private static let validationError = "Validation Error: "
 

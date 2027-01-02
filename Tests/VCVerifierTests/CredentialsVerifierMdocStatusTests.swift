@@ -2,8 +2,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `CredentialsVerifierMdocStatusTest`: mDoc verification plus the IETF Token Status List check,
-/// through the public entry point, with the status list served by `StubURLProtocol`.
 final class CredentialsVerifierMdocStatusTests: XCTestCase {
     private typealias Support = MdocStatusTestSupport
 

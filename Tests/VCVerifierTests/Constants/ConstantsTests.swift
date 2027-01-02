@@ -2,7 +2,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Error codes and messages must match the Kotlin library exactly.
 final class ConstantsTests: XCTestCase {
     func testCredentialFormatWireValues() {
         XCTAssertEqual(CredentialFormat.fromValue("mso_mdoc"), .msoMdoc)

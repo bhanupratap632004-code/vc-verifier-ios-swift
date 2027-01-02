@@ -2,7 +2,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MdocStatusBitReaderTest`.
 final class MdocStatusBitReaderTests: XCTestCase {
     private typealias Support = MdocStatusTestSupport
 

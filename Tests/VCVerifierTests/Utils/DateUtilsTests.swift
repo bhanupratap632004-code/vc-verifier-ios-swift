@@ -3,7 +3,6 @@ import XCTest
 @testable import VCVerifier
 
 final class DateUtilsTests: XCTestCase {
-    /// 2024-01-01T00:00:00Z
     private let newYear2024: TimeInterval = 1_704_067_200
 
     func testParseDateReadsUtcDateTime() {

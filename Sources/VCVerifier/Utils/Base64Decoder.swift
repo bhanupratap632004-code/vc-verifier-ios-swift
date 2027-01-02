@@ -1,14 +1,11 @@
 import Foundation
 
-/// Base64 decoding. Mirrors the Kotlin `Base64Decoder`.
 struct Base64Decoder {
     enum DecodingError: Error, Equatable {
         case invalidBase64Url
         case invalidBase64
     }
 
-    /// Decodes base64url (RFC 4648 §5). Padding is optional, like Java's `Base64.getUrlDecoder()`.
-    /// Characters outside the base64url alphabet (including `+` and `/`) are rejected.
     func decodeFromBase64Url(_ content: String) throws -> Data {
         guard content.range(of: "^[A-Za-z0-9_-]*={0,2}$", options: .regularExpression) != nil else {
             throw DecodingError.invalidBase64Url
@@ -20,7 +17,6 @@ struct Base64Decoder {
         return data
     }
 
-    /// Decodes standard base64 (RFC 4648 §4). Padding is optional.
     func decodeFromBase64(_ content: String) throws -> Data {
         guard content.range(of: "^[A-Za-z0-9+/]*={0,2}$", options: .regularExpression) != nil,
             let data = Data(base64Encoded: Self.padded(content))

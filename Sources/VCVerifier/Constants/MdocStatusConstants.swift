@@ -1,7 +1,3 @@
-/// Token Status List (draft-ietf-oauth-status-list) constants for `mso_mdoc`. Mirrors the Kotlin
-/// `MdocStatusConstants`.
-///
-/// Error code values must stay identical to Kotlin so both libraries report the same codes.
 enum MdocStatusConstants {
     // MARK: Error codes
 
@@ -49,7 +45,7 @@ enum MdocStatusConstants {
     static let statusValueSuspended = 2
     static let statusValueUnused = 3
 
-    /// Shared 16 MB cap for a status list CWT body and for the decompressed `lst` (~67 million 2-bit statuses).
+    /// Cap for both the status list CWT body and the decompressed `lst`.
     static let maxStatusListBytes = 16 * 1024 * 1024
 
     // MARK: Status purposes

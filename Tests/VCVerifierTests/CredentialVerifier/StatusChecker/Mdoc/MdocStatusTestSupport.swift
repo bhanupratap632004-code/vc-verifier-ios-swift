@@ -7,9 +7,7 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Builders shared by the mdoc status tests. Mirrors the helpers in the Kotlin `MdocStatusListFixtures`.
 enum MdocStatusTestSupport {
-    /// Packs `values` of `bitSize` bits each, LSB first, as a Token Status List does.
     static func packBits(_ bitSize: Int, _ values: [Int]) -> [UInt8] {
         guard !values.isEmpty else {
             return []
@@ -24,10 +22,6 @@ enum MdocStatusTestSupport {
         return bytes
     }
 
-    /// A valid zlib stream (RFC 1950) holding `data` in uncompressed DEFLATE stored blocks.
-    ///
-    /// The Kotlin fixtures use `java.util.zip.Deflater`; stored blocks keep these test inputs exact without a
-    /// compressor, and the compressed paths are covered by real zlib output in the tests and CWT fixtures.
     static func zlibStored(_ data: [UInt8]) -> [UInt8] {
         var stream: [UInt8] = [0x78, 0x01]
         var offset = 0
@@ -55,14 +49,12 @@ enum MdocStatusTestSupport {
     static let validExp: UInt64 = 4_102_444_800
     static let expiredExp: UInt64 = 1_600_000_000
 
-    /// A P-256 signing key with its certificate. Immutable test data, shared across tests.
     struct KeyMaterial: @unchecked Sendable {
         let key: P256.Signing.PrivateKey
         let certificate: Certificate
         let certificateDer: [UInt8]
     }
 
-    /// The mDoc issuer: a self-signed certificate, like the Kotlin `keyMaterial`.
     static let issuer: KeyMaterial = try! makeKeyMaterial(subject: "mDoc Status List Test", issuedBy: nil)
 
     static func makeKeyMaterial(
@@ -96,7 +88,6 @@ enum MdocStatusTestSupport {
         )
     }
 
-    /// A CA certificate's extensions: critical basicConstraints CA, and KeyUsage keyCertSign.
     static func caExtensions() throws -> Certificate.Extensions {
         var extensions = Certificate.Extensions()
         let basicConstraints = Critical(BasicConstraints.isCertificateAuthority(maxPathLength: nil))
@@ -105,7 +96,6 @@ enum MdocStatusTestSupport {
         return extensions
     }
 
-    /// A signed status list CWT holding `values` from index 0. Mirrors the Kotlin `statusListCwt`.
     static func statusListCwt(
         bits: Int,
         values: [Int],
@@ -150,8 +140,6 @@ enum MdocStatusTestSupport {
         )
     }
 
-    /// Signs `claims` as a tagged COSE_Sign1 with ES256. `x5chain` nil puts the signer certificate alone as a bstr.
-    /// Mirrors the Kotlin `signCwt`.
     static func signCwt(
         claims: CBOR,
         keyMaterial: KeyMaterial = issuer,
@@ -188,7 +176,6 @@ enum MdocStatusTestSupport {
 
     // MARK: Kotlin fixtures
 
-    /// A status list CWT from `Fixtures/MsoMdoc/Status`, copied from the Kotlin `src/test/resources/mso_mdoc/status`.
     static func cwtFixture(_ name: String) throws -> [UInt8] {
         let url = try XCTUnwrap(
             Bundle.module.url(forResource: name, withExtension: "cwt", subdirectory: "Fixtures/MsoMdoc/Status"),
@@ -197,7 +184,6 @@ enum MdocStatusTestSupport {
         return [UInt8](try Data(contentsOf: url))
     }
 
-    /// The document signer certificate of the Kotlin `mdoc_with_status` fixture, which signs the fixture CWTs.
     static func fixtureIssuerCertificate() throws -> Certificate {
         let url = try XCTUnwrap(
             Bundle.module.url(

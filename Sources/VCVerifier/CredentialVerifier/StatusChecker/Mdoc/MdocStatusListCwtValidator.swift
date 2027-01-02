@@ -2,27 +2,16 @@ import Foundation
 import SwiftCBOR
 import X509
 
-/// The parts of a validated status list CWT that the status read needs.
 struct ValidatedStatusListCwt: Sendable, Equatable {
     let bits: Int
     let compressedLst: [UInt8]
     let ttlSeconds: Int64?
 }
 
-/// Validates a Token Status List CWT (tagged COSE_Sign1). Mirrors the Kotlin `MdocStatusListCwtValidator`.
-///
-/// Certificates in the CWT `x5chain` are untrusted input (RFC 9360). The signer is authorized only against the
-/// verified mDoc issuer certificate, and the signer and any x5chain certificate in between are checked for validity,
-/// KeyUsage, basicConstraints and critical extensions. Then the COSE signature is checked with that key.
-///
-/// Claims are checked in the Kotlin order, so a CWT with several problems reports the same error code on both
-/// platforms. Integer claims are read as Kotlin's `BigInteger.toLong()` does (values above `Int64.max` wrap).
 struct MdocStatusListCwtValidator: Sendable {
     private let signatureVerifier: CoseSignatureVerifier
     private let currentTime: @Sendable () -> Date
 
-    /// `currentTime` is the clock of the credential checks (`MsoMdocVerificationOptions.currentTime`), so the
-    /// credential and its status list are checked at the same instant.
     init(
         signatureVerifier: CoseSignatureVerifier = CoseSignatureVerifier(),
         currentTime: @escaping @Sendable () -> Date = { Date() }
@@ -110,8 +99,6 @@ struct MdocStatusListCwtValidator: Sendable {
 
     // MARK: COSE_Sign1 structure
 
-    /// cbor-java keeps a tag beside the item it is on, and Kotlin checks the tag on the array itself, so the
-    /// innermost tag must be 18.
     private func decodeCoseSign1(_ cwtBytes: [UInt8]) throws -> [CBOR] {
         var item = try decodeCborItem(cwtBytes, "Status list CWT is not valid CBOR")
         var innermostTag: CBOR.Tag?
@@ -221,7 +208,6 @@ struct MdocStatusListCwtValidator: Sendable {
 
     // MARK: Signer
 
-    /// The protected header `x5chain` wins when it has a usable certificate; otherwise the unprotected one is used.
     private func extractCertificateChain(protectedHeader: [CBOR: CBOR], unprotectedHeader: CBOR) -> [Certificate] {
         let fromProtected = certificates(protectedHeader.getByUnsignedKey(MdocStatusConstants.coseHeaderX5chain))
         if !fromProtected.isEmpty {
@@ -233,7 +219,6 @@ struct MdocStatusListCwtValidator: Sendable {
         return certificates(unprotected.getByUnsignedKey(MdocStatusConstants.coseHeaderX5chain))
     }
 
-    /// A single bstr or an array of bstr. Entries that are not certificates are skipped.
     private func certificates(_ x5chain: CBOR?) -> [Certificate] {
         guard let x5chain else {
             return []
@@ -266,10 +251,6 @@ struct MdocStatusListCwtValidator: Sendable {
         }
     }
 
-    /// The x5chain certificates that link the signer to the issuer, or nil when the signer is not bound to it.
-    ///
-    /// The signer is bound when it is the issuer key, is signed by the issuer, or chains through `x5chain` to a
-    /// certificate that is. The returned certificates are the ones in between, which must be CA certificates.
     private func issuerBoundPath(
         _ cwtSigner: Certificate,
         _ cwtChain: [Certificate],
@@ -296,11 +277,7 @@ struct MdocStatusListCwtValidator: Sendable {
         return nil
     }
 
-    /// The signer must be within its validity, allowed to sign (KeyUsage digitalSignature when KeyUsage is present),
-    /// and carry no critical extension this verifier does not process.
-    ///
-    /// A status signing EKU is not required yet: the issuer trust model for status signers is still being decided,
-    /// and requiring it now would reject status lists signed with the document signer key.
+    /// A status signing EKU is not required yet: it would reject status lists signed with the document signer key.
     private func requireValidSignerCertificate(_ certificate: Certificate) throws {
         try requireWithinValidity(certificate, "Status list signer certificate")
         try requireOnlyProcessedCriticalExtensions(certificate, "Status list signer certificate")
@@ -311,9 +288,6 @@ struct MdocStatusListCwtValidator: Sendable {
         }
     }
 
-    /// A certificate between the signer and the issuer must be within its validity, a CA (basicConstraints), allowed
-    /// to sign certificates (KeyUsage keyCertSign when KeyUsage is present), and carry no unprocessed critical
-    /// extension.
     private func requireValidIntermediateCertificate(_ certificate: Certificate) throws {
         try requireWithinValidity(certificate, "Status list x5chain certificate")
         try requireOnlyProcessedCriticalExtensions(certificate, "Status list x5chain certificate")
@@ -327,7 +301,6 @@ struct MdocStatusListCwtValidator: Sendable {
         }
     }
 
-    /// Compared with the same clock-skew tolerance as the DS certificate.
     private func requireWithinValidity(_ certificate: Certificate, _ name: String) throws {
         let now = currentTime()
         if MdocClock.isAfterNow(certificate.notValidBefore, now: now)
@@ -337,7 +310,6 @@ struct MdocStatusListCwtValidator: Sendable {
         }
     }
 
-    /// RFC 5280 §4.2: a certificate with a critical extension that is not processed must be rejected.
     private func requireOnlyProcessedCriticalExtensions(_ certificate: Certificate, _ name: String) throws {
         for certificateExtension in certificate.extensions where certificateExtension.critical {
             let oid = certificateExtension.oid
@@ -375,8 +347,6 @@ struct MdocStatusListCwtValidator: Sendable {
 
     // MARK: CBOR
 
-    /// Deep nesting and duplicate map keys fail as malformed (see `StrictCbor`). Kotlin reports deep nesting as
-    /// malformed from a `StackOverflowError`.
     private func decodeCborItem(_ bytes: [UInt8], _ malformedMessage: String) throws -> CBOR {
         let item: CBOR?
         do {

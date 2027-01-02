@@ -5,7 +5,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MdocStatusListCwtValidatorTest`, plus the Kotlin status list fixture files.
 final class MdocStatusListCwtValidatorTests: XCTestCase {
     private typealias Support = MdocStatusTestSupport
 
@@ -437,7 +436,6 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
         try validator.validate(cwtBytes: cwt, expectedUri: Support.statusUri, issuerCertificate: issuerCertificate)
     }
 
-    /// Re-encodes `cwt` with its COSE_Sign1 array changed, keeping the tag 18. The signature is not redone.
     private func withCoseSign1(_ cwt: [UInt8], _ change: (inout [CBOR]) -> Void) throws -> [UInt8] {
         guard case .tagged(let tag, .array(var coseSign1)) = try XCTUnwrap(try CBOR.decode(cwt)) else {
             throw XCTSkip("Not a tagged COSE_Sign1")
@@ -446,7 +444,6 @@ final class MdocStatusListCwtValidatorTests: XCTestCase {
         return CBOR.tagged(tag, .array(coseSign1)).encode()
     }
 
-    /// The claims of `cwt` with `change` applied, signed again by the issuer, so only the claim check can fail.
     private func resignedWithClaims(_ cwt: [UInt8], _ change: (inout [CBOR: CBOR]) -> Void) throws -> [UInt8] {
         guard case .tagged(_, .array(let coseSign1)) = try XCTUnwrap(try CBOR.decode(cwt)),
             let payload = coseSign1[2].byteStringValue,

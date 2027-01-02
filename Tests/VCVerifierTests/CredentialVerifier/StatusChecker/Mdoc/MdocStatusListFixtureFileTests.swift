@@ -2,8 +2,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MdocStatusListFixtureFileTest`: the Kotlin `mdoc_with_status` fixture checked against each
-/// Kotlin status list CWT fixture, through `verifyAndGetCredentialStatus`.
 final class MdocStatusListFixtureFileTests: XCTestCase {
     private typealias Support = MdocStatusTestSupport
 

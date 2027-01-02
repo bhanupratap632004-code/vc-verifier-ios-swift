@@ -1,7 +1,5 @@
 import Foundation
 
-/// Received credential data does not match what the issuer signed (for example a digest mismatch), as opposed to a
-/// structural or validation problem. Mirrors the Kotlin `LikelyTamperedException`.
 struct LikelyTamperedException: Error, Sendable, Equatable, LocalizedError {
     let errorMessage: String
     let errorCode: String

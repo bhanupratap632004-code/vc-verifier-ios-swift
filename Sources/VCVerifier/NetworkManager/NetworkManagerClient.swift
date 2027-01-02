@@ -1,15 +1,11 @@
 import Foundation
 
-/// HTTP methods supported by `NetworkManagerClient`. Mirrors the Kotlin `HttpMethod`.
 enum HttpMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
 }
 
-/// The library's one HTTP client. Every network call goes through `NetworkManagerClient.shared`, so all calls share
-/// one `URLSession` and the same limits. Mirrors the Kotlin `NetworkManagerClient`.
 final class NetworkManagerClient: Sendable {
-    /// Whole-call deadline for HTTP fetches, as in Kotlin. Size limits alone do not stop a slow chunked drip.
     static let httpCallTimeoutSeconds: TimeInterval = 30
 
     static let shared = NetworkManagerClient()
@@ -20,9 +16,7 @@ final class NetworkManagerClient: Sendable {
         self.init(configuration: .ephemeral)
     }
 
-    /// Sets the timeouts and caching on `configuration`, then uses it. Tests pass one with a stub `URLProtocol`.
     init(configuration: URLSessionConfiguration, callTimeoutSeconds: TimeInterval = httpCallTimeoutSeconds) {
-        // The resource timeout bounds the whole call, like OkHttp's callTimeout.
         configuration.timeoutIntervalForRequest = callTimeoutSeconds
         configuration.timeoutIntervalForResource = callTimeoutSeconds
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -30,11 +24,6 @@ final class NetworkManagerClient: Sendable {
         session = URLSession(configuration: configuration)
     }
 
-    /// Fetches the response body as bytes, reading at most `maxBytes`. Mirrors the Kotlin `sendHTTPRequestForBytes`.
-    ///
-    /// Throws `NetworkManagerClientExceptions.networkRequestTimeout` on a timeout, and
-    /// `NetworkManagerClientExceptions.networkRequestFailed` for an unsuccessful status, an empty body, a body over
-    /// `maxBytes`, or any other failure.
     func sendHTTPRequestForBytes(
         url: String,
         method: HttpMethod,
@@ -61,7 +50,6 @@ final class NetworkManagerClient: Sendable {
         guard let requestUrl = URL(string: url), requestUrl.scheme != nil, requestUrl.host != nil else {
             throw NetworkRequestError("Invalid URL \(url)")
         }
-        // The URL comes from the credential, so plain http is refused here and not left to the app's ATS settings.
         guard requestUrl.scheme?.lowercased() == "https" else {
             throw NetworkRequestError("Only https URLs are allowed: \(url)")
         }
@@ -71,7 +59,6 @@ final class NetworkManagerClient: Sendable {
             request.addValue(value, forHTTPHeaderField: name)
         }
         if method == .post {
-            // Kotlin sends an empty FormBody when there are no body params.
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Data()
         }
@@ -87,7 +74,6 @@ final class NetworkManagerClient: Sendable {
         }
     }
 
-    /// Reads the body without ever holding more than `maxBytes`, as the Kotlin `readBounded` does.
     private func readBounded(
         _ bytes: URLSession.AsyncBytes,
         expectedContentLength: Int64,
@@ -121,7 +107,6 @@ final class NetworkManagerClient: Sendable {
     }
 }
 
-/// A failed request before it is reported as `NetworkManagerClientExceptions.networkRequestFailed`.
 private struct NetworkRequestError: Error {
     let message: String
 

@@ -3,7 +3,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the parse() cases of the Kotlin `MsoMdocVerifiableCredentialTest`.
 final class MsoMdocParserTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
 

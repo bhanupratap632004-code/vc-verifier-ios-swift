@@ -2,36 +2,19 @@ import Foundation
 import SwiftCBOR
 import X509
 
-/// An `mso_mdoc` credential decoded by `MsoMdocParser`.
 struct ParsedMsoMdoc {
     let decodedCredential: [CBOR: CBOR]
     let credentialData: MsoMdocCredentialData
-    /// True for shape A (OpenID4VCI 1.0), which has no outer docType.
     let isLatest: Bool
-    /// The decoded base64url bytes, kept so the raw IssuerSignedItemBytes can be captured later.
     let credentialBytes: [UInt8]
 }
 
-/// Decodes `mso_mdoc` credentials. Used by the validator, the verifier and the status check, so none of them
-/// depends on another to read a credential.
-///
-/// The IssuerSigned part is found in any of the three shapes:
-///
-/// - Shape A (OpenID4VCI 1.0, `isLatest` true): `{issuerAuth, nameSpaces}`
-/// - Shape B (legacy): `{docType, issuerSigned: {issuerAuth, nameSpaces}}`
-/// - Shape C (legacy): `{documents: [{docType, issuerSigned: {issuerAuth, nameSpaces}}]}`, with exactly one
-///   document, since one verification result cannot speak for several
-///
-/// The MSO must be `#6.24(bstr .cbor MobileSecurityObject)` in every shape.
 struct MsoMdocParser {
-    /// `captureRawNameSpaces` also captures the as-received IssuerSignedItemBytes that the digests are checked
-    /// against. Only verification needs them.
     func parse(credential: String, captureRawNameSpaces: Bool = true) throws -> ParsedMsoMdoc {
         let parsed = try parseStructure(credential)
         return captureRawNameSpaces ? try withEncodedNameSpaceItems(parsed) : parsed
     }
 
-    /// `parsed` with the as-received IssuerSignedItemBytes captured.
     func withEncodedNameSpaceItems(_ parsed: ParsedMsoMdoc) throws -> ParsedMsoMdoc {
         let credentialData = parsed.credentialData
         return ParsedMsoMdoc(
@@ -104,7 +87,6 @@ struct MsoMdocParser {
     }
 
     private func getIssuerAuth(_ issuerSigned: [CBOR: CBOR]) throws -> [CBOR] {
-        // A COSE_Sign1 tag (18) around issuerAuth is accepted, as in Kotlin.
         guard let issuerAuth = issuerSigned.getOrNull(MsoMdocConstants.issuerAuth)?.untagged.arrayValue else {
             throw UnknownException(message: "Invalid IssuerAuth structure in mDoc")
         }
@@ -150,7 +132,6 @@ struct MsoMdocParser {
         throw UnknownException(message: "Invalid issuerSigned structure in mDoc")
     }
 
-    /// ISO 18013-5 §9.1.2.4: the payload is `#6.24(bstr .cbor MobileSecurityObject)` for every shape.
     private func validateMsoPayload(_ issuerAuth: [CBOR]) throws {
         let invalidPayload = ValidationException(
             errorMessage: "Invalid issuerAuth payload",
@@ -176,7 +157,6 @@ struct MsoMdocParser {
         }
     }
 
-    /// The MobileSecurityObject map inside the tag-24 payload. Call after `validateMsoPayload`.
     private func extractMso(_ issuerAuth: [CBOR]) throws -> [CBOR: CBOR] {
         guard issuerAuth.count > 2,
             let payloadBytes = issuerAuth[2].untagged.byteStringValue,

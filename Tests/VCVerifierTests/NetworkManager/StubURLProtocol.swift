@@ -2,15 +2,8 @@ import Foundation
 
 @testable import VCVerifier
 
-/// Serves canned HTTP responses to a `NetworkManagerClient` in tests, so no test touches the network. Plays the part
-/// of the Kotlin tests' `MockWebServer` and `mockHttpBytesResponse`.
-///
-/// Set `StubURLProtocol.handler` in `setUp` and call `reset()` in `tearDown`. Test classes run one at a time in a
-/// process, so one handler is enough.
 final class StubURLProtocol: URLProtocol {
     enum Response {
-        /// `chunkSize` sends the body in pieces; `sendsContentLength` false leaves Content-Length out, like a
-        /// chunked response.
         case http(statusCode: Int, body: [UInt8], chunkSize: Int? = nil, sendsContentLength: Bool = true)
         case failure(URLError.Code)
     }
@@ -19,13 +12,11 @@ final class StubURLProtocol: URLProtocol {
     nonisolated(unsafe) private static var storedHandler: (@Sendable (URLRequest) -> Response)?
     nonisolated(unsafe) private static var storedRequests: [URLRequest] = []
 
-    /// Answers every request. With no handler, requests fail as if offline.
     static var handler: (@Sendable (URLRequest) -> Response)? {
         get { locked { storedHandler } }
         set { locked { storedHandler = newValue } }
     }
 
-    /// Every request received since the last `reset()`, in order.
     static var requests: [URLRequest] {
         locked { storedRequests }
     }
@@ -44,14 +35,12 @@ final class StubURLProtocol: URLProtocol {
         return body()
     }
 
-    /// Serves `body` for `url` and 404 for any other URL.
     static func serve(_ body: [UInt8], at url: String) {
         handler = { request in
             request.url?.absoluteString == url ? .http(statusCode: 200, body: body) : .http(statusCode: 404, body: [])
         }
     }
 
-    /// A client whose requests all go to this stub.
     static func networkManager(callTimeoutSeconds: TimeInterval = NetworkManagerClient.httpCallTimeoutSeconds)
         -> NetworkManagerClient
     {

@@ -4,14 +4,11 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the mso_mdoc cases of the Kotlin `CredentialsVerifierTest`: validation, then verification, through the
-/// public entry point.
 final class CredentialsVerifierTests: XCTestCase {
     private typealias Support = MsoMdocTestSupport
     private typealias Signer = MsoMdocTestSigner
 
     private let day: TimeInterval = 86_400
-    /// After the valid fixtures' validFrom (2026-11-16) and after the expired fixture's validUntil (2026-11-15).
     private let fixtureNow = Date(timeIntervalSince1970: 1_796_083_200)  // 2026-12-01T00:00:00Z
     private let now = Date(timeIntervalSince1970: 1_780_000_000)
 
@@ -185,7 +182,6 @@ final class CredentialsVerifierTests: XCTestCase {
         CredentialsVerifier(currentTime: { instant })
     }
 
-    /// A shape A fixture with family_name changed to "Smith" after signing.
     private func tamperedFixture(_ name: String) throws -> String {
         try modifiedFixture(name) { credential in
             var namespaces = try XCTUnwrap(credential["nameSpaces"]?.mapValue)
@@ -198,7 +194,6 @@ final class CredentialsVerifierTests: XCTestCase {
         }
     }
 
-    /// A shape A fixture with one signature byte flipped.
     private func badSignatureFixture(_ name: String) throws -> String {
         try modifiedFixture(name) { credential in
             var issuerAuth = try XCTUnwrap(credential["issuerAuth"]?.arrayValue)

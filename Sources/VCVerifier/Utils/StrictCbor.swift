@@ -1,11 +1,6 @@
 import SwiftCBOR
 
-/// Decodes untrusted CBOR with a nesting limit and without duplicate map keys.
-///
-/// SwiftCBOR has no depth limit by default and keeps the last value of a repeated map key, which would hide a
-/// malformed COSE header (RFC 9052 §3) or MSO. So the bytes are walked first: deeper than `maxDepth`, a repeated key
-/// in any map, or a malformed item is rejected before SwiftCBOR decodes them. Keys are compared as decoded values, so
-/// `1` and its longer encoding `0x18 0x01` are the same key.
+/// SwiftCBOR has no default depth limit and keeps the last value of a repeated map key, so the bytes are checked first.
 enum StrictCbor {
     static let maxDepth = CborByteScanner.maxDepth
 
@@ -22,7 +17,6 @@ enum StrictCbor {
     }
 }
 
-/// Walks one CBOR item, definite or indefinite length, without building it.
 private struct StrictCborWalker {
     private let data: [UInt8]
     private var position = 0
@@ -31,7 +25,6 @@ private struct StrictCborWalker {
         self.data = data
     }
 
-    /// Returns false when the item is a break (0xFF), which only ends an indefinite-length item.
     @discardableResult
     mutating func walkItem(depth: Int, allowBreak: Bool = false) throws -> Bool {
         guard depth <= StrictCbor.maxDepth else {

@@ -1,6 +1,5 @@
 import Foundation
 
-/// A credential status could not be determined. Mirrors the Kotlin `StatusCheckException`.
 public struct StatusCheckException: Error, Sendable, Equatable, LocalizedError {
     public let errorMessage: String
     public let errorCode: StatusCheckErrorCode
@@ -13,9 +12,6 @@ public struct StatusCheckException: Error, Sendable, Equatable, LocalizedError {
     public var errorDescription: String? { errorMessage }
 }
 
-/// Mirrors the Kotlin `StatusCheckErrorCode`. Raw values are the Kotlin enum names.
-///
-/// Only the codes used by the `mso_mdoc` status check are included for now.
 public enum StatusCheckErrorCode: String, Sendable, CaseIterable {
     case unknownError = "UNKNOWN_ERROR"
     case statusReferenceMalformed = "STATUS_REFERENCE_MALFORMED"

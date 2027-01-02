@@ -1,15 +1,6 @@
-/// Minimal definite-length CBOR walker used to capture exact on-the-wire item bytes. Mirrors the Kotlin
-/// `CborByteScanner`.
-///
-/// Indefinite-length items are rejected. This is a deliberate restriction of this verifier, not a citation of an
-/// ISO 18013-5 clause: the scanner returns exact byte slices for hashing, and every mdoc issuer we support
-/// (including Inji Certify) emits definite-length encoding. A credential using indefinite-length encoding in the
-/// walked path fails with ERR_INVALID_ISSUER_SIGNED_ITEM instead of being hashed from a reconstructed encoding.
-///
-/// Nesting is limited to `maxDepth` so hostile input cannot exhaust the stack (Swift has no recoverable stack
-/// overflow, unlike the JVM).
+/// Indefinite-length items are rejected on purpose, since digests need the exact bytes as received.
+/// Nesting is limited because Swift cannot recover from a stack overflow.
 struct CborByteScanner {
-    /// `unexpectedEnd` matches Kotlin's `EOFException`, `invalid` its `IllegalArgumentException`.
     enum ScanError: Error, Equatable {
         case unexpectedEnd
         case invalid(String)
@@ -28,7 +19,6 @@ struct CborByteScanner {
         data.count - position
     }
 
-    /// The exact bytes of the next item, including any tags in front of it.
     mutating func takeItemBytes() throws -> [UInt8] {
         let start = position
         try skipItem()
@@ -48,7 +38,6 @@ struct CborByteScanner {
         let length = try readLength(initial & 0x1f)
         let start = position
         try skip(length)
-        // Malformed UTF-8 is replaced, as Kotlin's String(bytes, UTF_8) does.
         return String(decoding: data[start..<position], as: UTF8.self)
     }
 
@@ -95,8 +84,8 @@ struct CborByteScanner {
         case 5:  // map
             let length = try readLength(additional)
             for _ in 0..<length {
-                try skipItem(depth: depth + 1)  // key
-                try skipItem(depth: depth + 1)  // value
+                try skipItem(depth: depth + 1)
+                try skipItem(depth: depth + 1)
             }
         case 6:  // tag: argument, then one content item
             try skipArgument(additional)
@@ -147,7 +136,6 @@ struct CborByteScanner {
         }
     }
 
-    /// A length argument, limited to Int32.max like Kotlin's `requireNonNegativeInt`.
     private mutating func readLength(_ additional: UInt8) throws -> Int {
         let length: UInt64
         switch additional {

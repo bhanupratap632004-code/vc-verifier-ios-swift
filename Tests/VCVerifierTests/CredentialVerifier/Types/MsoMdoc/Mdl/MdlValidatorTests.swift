@@ -3,7 +3,6 @@ import XCTest
 
 @testable import VCVerifier
 
-/// Mirrors the Kotlin `MdlValidatorTest`.
 final class MdlValidatorTests: XCTestCase {
     private let defaultValidFrom = "2030-01-01T00:00:00Z"
     private let fullDateTag = CBOR.Tag(rawValue: 1004)
@@ -203,7 +202,6 @@ final class MdlValidatorTests: XCTestCase {
             )
         }
 
-        // The missing identifiers are logged in Kotlin, not returned.
         XCTAssertEqual(exception?.errorMessage, CredentialValidatorConstants.errorMessageMissingMdlMandatoryElement)
     }
 

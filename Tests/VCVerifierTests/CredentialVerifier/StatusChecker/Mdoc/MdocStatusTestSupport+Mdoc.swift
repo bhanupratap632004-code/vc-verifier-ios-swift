@@ -6,14 +6,10 @@ import XCTest
 
 @testable import VCVerifier
 
-/// mDocs with a status list pointer, and the CWTs they are checked against. Mirrors the mDoc helpers of the Kotlin
-/// `MdocStatusListFixtures`.
 extension MdocStatusTestSupport {
     static let statusIdx: UInt64 = 0
     static let docType = "org.example.mdoc"
 
-    /// A shape B mDoc whose MSO points to `uri` / `idx`, with issuerAuth signed by the `issuer` key. `certificate`
-    /// goes in the x5chain, so a certificate of another key gives an issuerAuth that its x5chain does not verify.
     static func mdocWithStatus(
         uri: String = statusUri,
         idx: UInt64 = statusIdx,
@@ -60,7 +56,6 @@ extension MdocStatusTestSupport {
         try mdocWithStatus(includeStatus: false)
     }
 
-    /// An mDoc whose validity ended in 2021, so it verifies with `ERR_VC_EXPIRED`.
     static func mdocExpired() throws -> String {
         try mdocWithStatus(
             signed: date("2020-01-01T00:00:00Z"),
@@ -69,8 +64,6 @@ extension MdocStatusTestSupport {
         )
     }
 
-    /// A status list CWT whose `lst` holds no statuses, so every index is out of bounds. Mirrors the Kotlin
-    /// `emptyListCwt`.
     static func emptyListCwt(bits: Int = 1, uri: String = statusUri) throws -> [UInt8] {
         // java.util.zip.Deflater output for no input, as the Kotlin helper produces.
         let emptyLst: [UInt8] = [0x78, 0xDA, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]
@@ -84,7 +77,6 @@ extension MdocStatusTestSupport {
         return try signCwt(claims: claims)
     }
 
-    /// The Kotlin `mdoc_with_status` fixture: points to `statusUri` index 0, signed by `fixtureIssuerCertificate`.
     static func fixtureMdocWithStatus() throws -> String {
         let url = try XCTUnwrap(
             Bundle.module.url(
@@ -105,7 +97,6 @@ extension MdocStatusTestSupport {
     static let revocation = MdocStatusConstants.statusPurposeRevocation
     static let suspension = MdocStatusConstants.statusPurposeSuspension
 
-    /// Revocation only, passing: what a valid 1-bit list reports.
     static func assertRevocationOnlyPassing(
         _ status: [String: CredentialStatusResult],
         file: StaticString = #filePath,
@@ -115,7 +106,6 @@ extension MdocStatusTestSupport {
         XCTAssertEqual(status[revocation], CredentialStatusResult(isValid: true, error: nil), file: file, line: line)
     }
 
-    /// Both purposes, passing: what a valid 2-bit list reports.
     static func assertPassingStatus(
         _ status: [String: CredentialStatusResult],
         file: StaticString = #filePath,
@@ -127,7 +117,6 @@ extension MdocStatusTestSupport {
         }
     }
 
-    /// The same error on both purposes, as when the status list cannot be read.
     static func assertStatusError(
         _ summary: CredentialVerificationSummary,
         _ errorCode: StatusCheckErrorCode,

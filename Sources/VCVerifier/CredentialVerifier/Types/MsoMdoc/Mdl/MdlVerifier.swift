@@ -1,16 +1,7 @@
 import SwiftCBOR
 import X509
 
-/// mDL checks that run during verification, after the COSE signature and the value digests. Mirrors the Kotlin
-/// `MdlVerifier`.
-///
-/// - DS certificate KeyUsage digitalSignature and the mDL EKU, both critical (ISO 18013-5 Table B.3; strict mDL
-///   profile only)
-/// - issuing_country vs the DS certificate C, issuing_jurisdiction vs the DS certificate ST
-///
-/// Runs only for docType org.iso.18013.5.1.mDL (chosen by `MdocDocTypes`).
 struct MdlVerifier: MdocDocTypeVerifier {
-    /// ISO 18013-5 Table B.3: the mDL Document Signer extended key usage, `MdlConstants.mdlDsEku`.
     static let mdlDsUsage = ExtendedKeyUsage.Usage(oid: [1, 0, 18013, 5, 1, 2])
 
     func verify(
@@ -19,8 +10,6 @@ struct MdlVerifier: MdocDocTypeVerifier {
         dsCertificate: Certificate,
         options: MsoMdocVerificationOptions
     ) throws {
-        // As in Kotlin: always run this check (ISO 18013-5 Table B.3) once issuers' DS certificates include
-        // KeyUsage/EKU.
         if options.strictMdlProfile {
             try verifyDsCertificateProfile(dsCertificate)
         }
@@ -31,7 +20,6 @@ struct MdlVerifier: MdocDocTypeVerifier {
     private func verifyDsCertificateProfile(_ dsCertificate: Certificate) throws {
         let extensions = dsCertificate.extensions
 
-        // An unparsable extension is treated as missing.
         let keyUsage = try? extensions.keyUsage
         guard keyUsage?.digitalSignature == true,
             extensions[oid: .X509ExtensionID.keyUsage]?.critical == true
@@ -54,7 +42,6 @@ struct MdlVerifier: MdocDocTypeVerifier {
     }
 
     private func verifyIssuingCountry(_ dsCertificate: Certificate, items: [DecodedIssuerSignedItem]) throws {
-        // Only an undisclosed element is skipped; a disclosed "" must still match the certificate.
         guard let issuingCountry = items.elementText(MdlConstants.issuingCountry, namespace: MdlConstants.mdlNamespace)
         else {
             return
@@ -93,8 +80,6 @@ struct MdlVerifier: MdocDocTypeVerifier {
         case stateOrProvinceName
     }
 
-    /// The value of the first `attribute` in the certificate subject, or nil when it is absent. A value that is not
-    /// a string (printable, UTF-8 or IA5) is a certificate error, not "absent".
     private func subjectAttribute(_ dsCertificate: Certificate, _ attribute: SubjectAttribute) throws -> String? {
         for rdn in dsCertificate.subject {
             for element in rdn where matches(element, attribute) {
